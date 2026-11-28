@@ -1681,15 +1681,22 @@ const app = {
     const hide_from_search = document.getElementById('privToggleHideSearch').checked ? 1 : 0;
     const allow_tagging = document.getElementById('privToggleTagging').checked ? 1 : 0;
 
+    const saveBtn = e.target.querySelector('button[type="submit"]');
+    const originalText = saveBtn ? saveBtn.innerHTML : '';
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+    }
+
     try {
       const data = await api('/users/me', {
         method: 'PUT',
         body: JSON.stringify({
-          name: state.currentUser.name,
+          name: state.currentUser.name || state.currentUser.username,
           username: state.currentUser.username,
-          bio: state.currentUser.bio,
-          avatar_url: state.currentUser.avatar_url,
-          theme: state.currentUser.theme,
+          bio: state.currentUser.bio || '',
+          avatar_url: state.currentUser.avatar_url || '',
+          theme: state.currentUser.theme || 'dark',
           is_private,
           allow_dms_from,
           show_online_status,
@@ -1708,6 +1715,15 @@ const app = {
         this.showProfile(state.currentUser.username);
       }
     } catch (err) {
+      console.error('Save privacy error:', err);
+      this.toast(err.message || 'Failed to save settings', true);
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = originalText;
+      }
+    }
+  },
       this.toast(err.message, true);
     }
   },

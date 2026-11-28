@@ -147,7 +147,7 @@ router.put('/me', authenticateToken, async (req, res) => {
       `UPDATE users SET 
         name = ?, 
         bio = ?, 
-        avatar_url = COALESCE(NULLIF(?, ""), avatar_url), 
+        avatar_url = COALESCE(NULLIF(?, ''), avatar_url), 
         theme = ?, 
         is_private = ?,
         allow_dms_from = ?,
