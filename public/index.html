@@ -81,10 +81,6 @@
           <i class="fa-regular fa-bookmark"></i>
           <span>Bookmarks</span>
         </button>
-        <button class="nav-item" id="menuConnect" onclick="app.showConnectHub()">
-          <i class="fa-solid fa-users-viewfinder" style="color:var(--primary);"></i>
-          <span>Connect Hub</span>
-        </button>
         <button class="nav-item" id="menuExplore" onclick="app.showExplore()">
           <i class="fa-solid fa-compass"></i>
           <span>Explore</span>
@@ -190,10 +186,6 @@
         <!-- Injected dynamically -->
       </div>
 
-      <!-- Connect Hub View Container (Radar, Matchmaker, Huddles) -->
-      <div id="connectView" class="connect-view" style="display: none;">
-        <!-- Injected dynamically -->
-      </div>
     </main>
 
     <!-- Right Sidebar -->
@@ -574,79 +566,6 @@
     </div>
   </div>
 
-  <!-- Edit Connect Vibe & Interests Modal -->
-  <div id="editConnectProfileModal" class="modal" style="display: none; z-index: 10007;">
-    <div class="modal-card" style="max-width: 460px;">
-      <div class="modal-header">
-        <h3><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary)"></i> Your Connecting Vibe</h3>
-        <button class="modal-close" onclick="app.closeEditConnectProfileModal()">&times;</button>
-      </div>
-      <form onsubmit="app.handleSaveConnectProfile(event)">
-        <div class="form-group">
-          <label>Your Current Vibe / Status</label>
-          <input type="text" id="connVibeStatus" placeholder="e.g. 🌿 Chilling in the park | 💻 Coding Nest">
-        </div>
-        <div class="form-group">
-          <label>Interests & Hobbies (comma-separated)</label>
-          <input type="text" id="connInterests" placeholder="e.g. Photography, Nature, Tech, Music, Hiking">
-          <div style="margin-top:0.35rem; display:flex; flex-wrap:wrap; gap:0.3rem;">
-            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Nature')">+ Nature</span>
-            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Photography')">+ Photography</span>
-            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Music')">+ Music</span>
-            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Coding')">+ Coding</span>
-            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Fitness')">+ Fitness</span>
-            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Travel')">+ Travel</span>
-          </div>
-        </div>
-        <div class="form-group">
-          <label>City / Location (for nearby radar)</label>
-          <input type="text" id="connCity" placeholder="e.g. Chennai, Bangalore, San Francisco">
-        </div>
-        <div class="form-group">
-          <label>Looking For</label>
-          <select id="connLookingFor">
-            <option value="friends">🤝 New Friends & Connections</option>
-            <option value="creators">🎨 Creators & Collaborators</option>
-            <option value="chill">☕ Casual Chilling & Chats</option>
-            <option value="collab">🚀 Tech & Project Partners</option>
-          </select>
-        </div>
-        <button type="submit" class="btn btn-primary btn-block" style="padding:0.75rem; font-weight:700;">
-          Save Connecting Vibe
-        </button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Create Live Voice Room Modal -->
-  <div id="createVoiceRoomModal" class="modal" style="display: none; z-index: 10007;">
-    <div class="modal-card" style="max-width: 440px;">
-      <div class="modal-header">
-        <h3><i class="fa-solid fa-microphone-lines" style="color:#10b981"></i> Start a Live Huddle</h3>
-        <button class="modal-close" onclick="app.closeCreateVoiceRoomModal()">&times;</button>
-      </div>
-      <form onsubmit="app.handleCreateVoiceRoom(event)">
-        <div class="form-group">
-          <label>Huddle Topic</label>
-          <input type="text" id="voiceRoomTopic" required placeholder="e.g. Weekend chill talk, Music discussion, Tech chat">
-        </div>
-        <div class="form-group">
-          <label>Category</label>
-          <select id="voiceRoomCategory">
-            <option value="Chilling">☕ Casual & Chilling</option>
-            <option value="Nature">🌿 Nature & Outdoors</option>
-            <option value="Tech">💻 Tech & Building</option>
-            <option value="Music">🎵 Music & Vibes</option>
-            <option value="Gaming">🎮 Gaming Hangout</option>
-          </select>
-        </div>
-        <button type="submit" class="btn btn-primary btn-block" style="padding:0.75rem; font-weight:700;">
-          <i class="fa-solid fa-broadcast-tower"></i> Launch Huddle
-        </button>
-      </form>
-    </div>
-  </div>
-
   <!-- GIF & Sticker Picker Modal / Popup -->
   <div id="gifPickerModal" class="modal" style="display: none; z-index: 10008;">
     <div class="modal-card gif-picker-card" style="max-width: 480px; height: 520px; display: flex; flex-direction: column;">
@@ -704,10 +623,6 @@
       </div>
       <span>Alerts</span>
     </button>
-    <button class="mobile-nav-btn" id="mobMenuConnect" onclick="app.showConnectHub()" title="Connect">
-      <i class="fa-solid fa-users-viewfinder"></i>
-      <span>Connect</span>
-    </button>
     <button class="mobile-nav-btn auth-only" id="mobMenuMessages" onclick="app.showMessages()" title="Messages">
       <div style="position: relative; display: inline-flex;">
         <i class="fa-regular fa-paper-plane"></i>
@@ -724,6 +639,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=2026112811"></script>
+  <script src="app.js?v=2026112813"></script>
 </body>
 </html>
