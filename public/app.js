@@ -494,16 +494,17 @@ const app = {
     formData.append('media', file);
 
     try {
-      this.toast('Uploading story media...');
+      this.toast('Uploading spot media...');
       const data = await api('/posts/upload', {
         method: 'POST',
         body: formData
       });
 
       this.updateStoryMediaUrlPreview(data.url);
-      this.toast('Story media ready! Click Share to publish 📸');
+      this.toast('Spot media ready! Click "Share to Spot" to publish 📸');
     } catch (err) {
-      this.toast(err.message, true);
+      console.error('Spot upload error:', err);
+      this.toast(err.message || 'Failed to upload media', true);
     }
   },
 
@@ -531,11 +532,11 @@ const app = {
     const caption = document.getElementById('storyCaption').value.trim();
 
     if (!media_url) {
-      return this.toast('Please select or upload media for your story', true);
+      return this.toast('Please select or upload media for your spot', true);
     }
 
     try {
-      await api('/stories', {
+      const res = await api('/stories', {
         method: 'POST',
         body: JSON.stringify({ media_url, caption })
       });
@@ -544,7 +545,8 @@ const app = {
       this.toast('Spot posted! Viewable for 24 hours ✨');
       await this.renderStories();
     } catch (err) {
-      this.toast(err.message, true);
+      console.error('Publish spot error:', err);
+      this.toast(err.message || 'Failed to publish spot', true);
     }
   },
 
