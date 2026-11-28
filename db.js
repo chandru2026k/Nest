@@ -20,9 +20,33 @@ function initDb() {
         avatar_url TEXT DEFAULT '',
         theme TEXT DEFAULT 'dark',
         is_private INTEGER DEFAULT 0,
+        allow_dms_from TEXT DEFAULT 'everyone',
+        show_online_status INTEGER DEFAULT 1,
+        allow_tagging INTEGER DEFAULT 1,
+        hide_from_search INTEGER DEFAULT 0,
+        interests TEXT DEFAULT '',
+        city TEXT DEFAULT '',
+        looking_for TEXT DEFAULT 'friends',
+        vibe_status TEXT DEFAULT '🌿 Exploring nature',
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )
     `);
+
+    // Ensure columns exist if table was already created earlier
+    const userColumns = [
+      ['is_private', 'INTEGER DEFAULT 0'],
+      ['allow_dms_from', 'TEXT DEFAULT "everyone"'],
+      ['show_online_status', 'INTEGER DEFAULT 1'],
+      ['allow_tagging', 'INTEGER DEFAULT 1'],
+      ['hide_from_search', 'INTEGER DEFAULT 0'],
+      ['interests', 'TEXT DEFAULT ""'],
+      ['city', 'TEXT DEFAULT ""'],
+      ['looking_for', 'TEXT DEFAULT "friends"'],
+      ['vibe_status', 'TEXT DEFAULT "🌿 Exploring nature"']
+    ];
+    userColumns.forEach(([col, type]) => {
+      db.run(`ALTER TABLE users ADD COLUMN ${col} ${type}`, () => {});
+    });
 
     // Posts table
     db.run(`
@@ -100,6 +124,19 @@ function initDb() {
         UNIQUE(requester_id, target_id),
         FOREIGN KEY (requester_id) REFERENCES users (id) ON DELETE CASCADE,
         FOREIGN KEY (target_id) REFERENCES users (id) ON DELETE CASCADE
+      )
+    `);
+
+    // Voice Rooms / Live Huddles table
+    db.run(`
+      CREATE TABLE IF NOT EXISTS voice_rooms (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        host_id INTEGER NOT NULL,
+        topic TEXT NOT NULL,
+        category TEXT DEFAULT 'Chilling',
+        active_count INTEGER DEFAULT 1,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (host_id) REFERENCES users (id) ON DELETE CASCADE
       )
     `);
 
