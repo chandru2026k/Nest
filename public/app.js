@@ -439,17 +439,27 @@ const app = {
     container.innerHTML = `
       <!-- Add Spot / My Spot -->
       <div class="story-item" onclick="app.handleClickMyStory()">
-        <div class="story-avatar-wrap ${myGroup ? 'has-story' : 'create-story'}">
+        <div class="story-avatar-wrap ${myGroup ? 'has-story' : 'create-story'}" style="position:relative;">
           <img src="${myAvatar}" class="story-avatar">
+          ${myGroup ? `
+            <div onclick="event.stopPropagation(); app.openCreateStoryModal();" title="Add another spot" style="position:absolute; bottom:0; right:0; background:var(--primary); color:#fff; width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:12px; border:2px solid #000; cursor:pointer;">
+              <i class="fa-solid fa-plus"></i>
+            </div>
+          ` : `
+            <div style="position:absolute; bottom:0; right:0; background:var(--primary); color:#fff; width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:12px; border:2px solid #000;">
+              <i class="fa-solid fa-plus"></i>
+            </div>
+          `}
         </div>
         <span class="story-username">${myGroup ? 'Your Spot' : 'Add Spot'}</span>
       </div>
 
       <!-- Other creators spots -->
-      ${otherGroups.map((g, idx) => {
+      ${otherGroups.map((g) => {
         const uAvatar = g.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${g.username}`;
+        const realIdx = storyGroups.findIndex(grp => grp.user_id === g.user_id);
         return `
-          <div class="story-item" onclick="app.openStoryViewer(${idx + (myGroup ? 1 : 0)})">
+          <div class="story-item" onclick="app.openStoryViewer(${realIdx})">
             <div class="story-avatar-wrap has-story">
               <img src="${uAvatar}" class="story-avatar">
             </div>
@@ -477,11 +487,21 @@ const app = {
 
   openCreateStoryModal() {
     if (!state.token) return this.openAuthModal('login');
-    document.getElementById('createStoryModal').style.display = 'flex';
+    const modal = document.getElementById('createStoryModal');
+    if (!modal) return;
+    
+    modal.style.display = 'flex';
     document.getElementById('storyMediaUrl').value = '';
     document.getElementById('storyCaption').value = '';
-    document.getElementById('storyMediaImgPreview').style.display = 'none';
-    document.getElementById('storyUploadPlaceholder').style.display = 'block';
+    const imgPreview = document.getElementById('storyMediaImgPreview');
+    if (imgPreview) {
+      imgPreview.src = '';
+      imgPreview.style.display = 'none';
+    }
+    const placeholder = document.getElementById('storyUploadPlaceholder');
+    if (placeholder) placeholder.style.display = 'block';
+    const fileInput = document.getElementById('storyFileInput');
+    if (fileInput) fileInput.value = '';
   },
 
   closeCreateStoryModal() {
@@ -566,7 +586,9 @@ const app = {
   // Fullscreen Story Viewer (Instagram-style timer + tap to next)
   openStoryViewer(groupIndex = 0) {
     const groups = state.activeStoryGroups || [];
-    if (!groups[groupIndex]) return;
+    if (!groups || groups.length === 0 || !groups[groupIndex]) {
+      return this.openCreateStoryModal();
+    }
 
     state.currentStoryGroupIndex = groupIndex;
     state.currentStoryIndex = 0;
