@@ -182,7 +182,7 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
     const postId = req.params.id;
     const userId = req.user.id;
 
-    const post = await get('SELECT id FROM posts WHERE id = ?', [postId]);
+    const post = await get('SELECT id, user_id FROM posts WHERE id = ?', [postId]);
     if (!post) {
       return res.status(404).json({ error: 'Post not found.' });
     }
@@ -199,18 +199,23 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
     }
 
     const countRes = await get('SELECT COUNT(*) AS count FROM likes WHERE post_id = ?', [postId]);
+    const likesCount = countRes && countRes.count ? Number(countRes.count) : 0;
 
     // Send real-time notification to post author if liked
     if (liked && post.user_id !== userId) {
-      await run(
-        'INSERT INTO notifications (recipient_id, sender_id, type, post_id) VALUES (?, ?, ?, ?)',
-        [post.user_id, userId, 'like', postId]
-      );
-      if (req.io) {
-        req.io.emit(`notification_${post.user_id}`, {
-          type: 'like',
-          postId: Number(postId)
-        });
+      try {
+        await run(
+          'INSERT INTO notifications (recipient_id, sender_id, type, post_id) VALUES (?, ?, ?, ?)',
+          [post.user_id, userId, 'like', postId]
+        );
+        if (req.io) {
+          req.io.emit(`notification_${post.user_id}`, {
+            type: 'like',
+            postId: Number(postId)
+          });
+        }
+      } catch (notifErr) {
+        console.warn('Like notification non-fatal error:', notifErr.message);
       }
     }
 
@@ -218,7 +223,7 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
     if (req.io) {
       req.io.emit('update_likes', {
         postId: Number(postId),
-        likes_count: countRes.count,
+        likes_count: likesCount,
         userId: userId,
         liked: liked
       });
@@ -226,7 +231,7 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
 
     res.json({
       liked,
-      likes_count: countRes.count
+      likes_count: likesCount
     });
   } catch (error) {
     console.error('Like toggle error:', error);

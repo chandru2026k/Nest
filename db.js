@@ -90,6 +90,14 @@ async function initDb() {
           UNIQUE(post_id, user_id)
         );
 
+        CREATE TABLE IF NOT EXISTS reposts (
+          id SERIAL PRIMARY KEY,
+          post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(post_id, user_id)
+        );
+
         CREATE TABLE IF NOT EXISTS followers (
           id SERIAL PRIMARY KEY,
           follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -109,7 +117,7 @@ async function initDb() {
 
         CREATE TABLE IF NOT EXISTS notifications (
           id SERIAL PRIMARY KEY,
-          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
           sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
           type TEXT NOT NULL,
           post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
