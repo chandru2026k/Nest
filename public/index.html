@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nest 🪺 - Real-Time Social & Spots</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- Google Identity Services -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <!-- Socket.IO Client for Real-Time Live Updates -->
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+  <!-- Header / Navigation Bar -->
+  <header class="navbar">
+    <div class="nav-container">
+      <div class="logo" onclick="app.showFeed()">
+        <span class="logo-icon">🪺</span>
+        <span class="logo-text">Nest</span>
+      </div>
+
+      <div class="search-bar">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" id="searchInput" placeholder="Search people by @username, name, or keywords..." oninput="app.handleSearch(this.value)" autocomplete="off">
+        <!-- Live Instant Search Dropdown -->
+        <div id="searchDropdown" class="search-dropdown" style="display: none;"></div>
+      </div>
+
+      <div class="nav-actions">
+        <!-- Live Online Indicator -->
+        <div id="liveOnlineIndicator" style="display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); background: var(--bg-card); padding: 0.35rem 0.75rem; border-radius: 9999px; border: 1px solid var(--border-color);">
+          <span style="width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 8px #10b981; animation: pulseLive 2s infinite;"></span>
+          <span id="liveOnlineCount">1 Live</span>
+        </div>
+
+        <!-- Theme Switcher Button -->
+        <button class="btn-theme-toggle" id="themeToggleBtn" onclick="app.toggleTheme()" title="Toggle Theme">
+          <i class="fa-solid fa-sun" id="themeIcon"></i>
+        </button>
+
+        <nav id="navActions" style="display: flex; align-items: center; gap: 0.75rem;">
+          <!-- Injected via auth state in JS -->
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Layout -->
+  <div class="main-wrapper">
+    <!-- Left Sidebar -->
+    <aside class="sidebar left-sidebar">
+      <div class="sidebar-menu">
+        <button class="nav-item active" id="menuHome" onclick="app.showFeed('all')">
+          <i class="fa-solid fa-house"></i>
+          <span>Home</span>
+        </button>
+        <button class="nav-item" id="menuFollowing" onclick="app.showFeed('following')">
+          <i class="fa-solid fa-user-group"></i>
+          <span>Following</span>
+        </button>
+        <button class="nav-item" id="menuMedia" onclick="app.showFeed('media')">
+          <i class="fa-solid fa-photo-film"></i>
+          <span>Media</span>
+        </button>
+        <button class="nav-item auth-only" id="menuNotifications" onclick="app.showNotifications()">
+          <div style="position: relative; display: inline-flex; align-items: center;">
+            <i class="fa-regular fa-bell"></i>
+            <span id="notifBadge" style="display: none; position: absolute; top: -6px; right: -6px; background: var(--like); color: #fff; font-size: 0.65rem; font-weight: 800; border-radius: 9999px; padding: 1px 5px;"></span>
+          </div>
+          <span>Notifications</span>
+        </button>
+        <button class="nav-item auth-only" id="menuMessages" onclick="app.showMessages()">
+          <div style="position: relative; display: inline-flex; align-items: center;">
+            <i class="fa-regular fa-paper-plane"></i>
+            <span id="messagesBadge" style="display: none; position: absolute; top: -6px; right: -6px; background: var(--primary); color: #fff; font-size: 0.65rem; font-weight: 800; border-radius: 9999px; padding: 1px 5px;"></span>
+          </div>
+          <span>Messages</span>
+        </button>
+        <button class="nav-item auth-only" id="menuBookmarks" onclick="app.showFeed('bookmarks')">
+          <i class="fa-regular fa-bookmark"></i>
+          <span>Bookmarks</span>
+        </button>
+        <button class="nav-item" id="menuConnect" onclick="app.showConnectHub()">
+          <i class="fa-solid fa-users-viewfinder" style="color:var(--primary);"></i>
+          <span>Connect Hub</span>
+        </button>
+        <button class="nav-item" id="menuExplore" onclick="app.showExplore()">
+          <i class="fa-solid fa-compass"></i>
+          <span>Explore</span>
+        </button>
+        <button class="nav-item auth-only" id="menuProfile" onclick="app.showMyProfile()">
+          <i class="fa-regular fa-user"></i>
+          <span>Profile</span>
+        </button>
+        <button class="nav-item auth-only" id="menuPrivacy" onclick="app.openPrivacySettingsModal()">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span>Privacy</span>
+        </button>
+      </div>
+
+      <!-- Quick user card in sidebar -->
+      <div class="sidebar-user-card auth-only" id="sidebarUserCard">
+        <!-- Rendered by JS -->
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="content-area">
+      <!-- Stories Bar (Instagram style) -->
+      <div class="stories-container" id="storiesContainer">
+        <!-- Injected dynamically in JS -->
+      </div>
+
+      <!-- Create Post Box (if logged in - X Composer Style) -->
+      <section class="create-post-card auth-only" id="createPostCard">
+        <div class="create-post-header">
+          <img src="" alt="Avatar" class="avatar user-avatar" id="currentComposerAvatar">
+          <textarea id="postContentInput" placeholder="What's fresh today? Share a moment, thought, or photo..." rows="2"></textarea>
+        </div>
+
+        <!-- Preview Attachment Container -->
+        <div class="composer-preview-container" id="composerPreviewContainer" style="display: none;">
+          <img src="" id="composerPreviewImg" alt="Attachment preview">
+          <button type="button" class="composer-preview-remove" onclick="app.clearMediaAttachment()">&times;</button>
+        </div>
+
+        <!-- Hidden File Input for Native File Upload -->
+        <input type="file" id="mediaFileInput" class="file-input-hidden" accept="image/*,video/*" onchange="app.handleFileUpload(event)">
+
+        <div class="create-post-footer">
+          <div class="composer-tools">
+            <button type="button" class="btn-icon-pill" title="Upload Photo/Video from device" onclick="document.getElementById('mediaFileInput').click()">
+              <i class="fa-regular fa-image" style="color:var(--primary)"></i> Media
+            </button>
+            <button type="button" class="btn-icon-pill" title="GIFs & Stickers" onclick="app.toggleGifPicker('composer')">
+              <i class="fa-solid fa-face-smile" style="color:#eab308"></i> GIF / Stickers
+            </button>
+            <button type="button" class="btn-icon-pill" title="Attach Image URL" onclick="app.promptImageUrl()">
+              <i class="fa-solid fa-link"></i> URL
+            </button>
+            <button type="button" class="btn-icon-pill" title="Sparkle Emoji" onclick="app.insertEmoji('✨')">
+              ✨ Spark
+            </button>
+            <button type="button" class="btn-icon-pill" title="Nature Leaf Emoji" onclick="app.insertEmoji('🌿')">
+              🌿 Nature
+            </button>
+          </div>
+          <button class="btn btn-primary" id="publishPostBtn" onclick="app.createPost()">
+            Share
+          </button>
+        </div>
+      </section>
+
+      <!-- Feed Filter Tabs -->
+      <div class="feed-tabs" id="feedTabsContainer">
+        <button class="tab-btn active" id="tabAll" onclick="app.showFeed('all')">For you</button>
+        <button class="tab-btn" id="tabFollowing" onclick="app.showFeed('following')">Following</button>
+      </div>
+
+      <!-- Real-time Live Pill Notification -->
+      <div id="newPostsPill" style="display: none; text-align: center; margin-bottom: 1rem;">
+        <button class="btn btn-primary" onclick="app.loadNewRealtimePosts()" style="font-size: 0.85rem; padding: 0.45rem 1.25rem; box-shadow: 0 4px 14px var(--primary-glow); animation: bounceSoft 2s infinite;">
+          <i class="fa-solid fa-arrow-up"></i> <span id="newPostsPillCount">New spots</span>
+        </button>
+      </div>
+
+      <!-- Posts Stream Container -->
+      <div id="postsStream" class="posts-stream">
+        <div class="loading-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Loading spots...</div>
+      </div>
+
+      <!-- Profile View Container -->
+      <div id="profileView" class="profile-view" style="display: none;">
+        <!-- Injected dynamically -->
+      </div>
+
+      <!-- Explore View Container -->
+      <div id="exploreView" class="explore-view" style="display: none;">
+        <!-- Injected dynamically -->
+      </div>
+
+      <!-- Notifications View Container -->
+      <div id="notificationsView" class="notifications-view" style="display: none;">
+        <!-- Injected dynamically -->
+      </div>
+
+      <!-- Messages View Container -->
+      <div id="messagesView" class="messages-view" style="display: none;">
+        <!-- Injected dynamically -->
+      </div>
+
+      <!-- Connect Hub View Container (Radar, Matchmaker, Huddles) -->
+      <div id="connectView" class="connect-view" style="display: none;">
+        <!-- Injected dynamically -->
+      </div>
+    </main>
+
+    <!-- Right Sidebar -->
+    <aside class="sidebar right-sidebar">
+      <div class="widget suggestions-widget">
+        <h3><i class="fa-solid fa-user-plus" style="color:var(--primary); font-size:0.95rem;"></i> Who to follow</h3>
+        <div id="suggestedUsersList" class="suggestions-list">
+          <!-- Injected via JS -->
+        </div>
+      </div>
+
+      <div class="widget trending-widget">
+        <h3><i class="fa-solid fa-arrow-trend-up" style="color:var(--primary); font-size:0.95rem;"></i> Fresh & Trending</h3>
+        <div class="trend-item" onclick="app.filterByTopic('Nature')">
+          <span class="trend-tag">#Nature</span>
+          <span class="trend-count">Feel-Good Vibes</span>
+        </div>
+        <div class="trend-item" onclick="app.filterByTopic('Photography')">
+          <span class="trend-tag">#Photography</span>
+          <span class="trend-count">Visual Stories</span>
+        </div>
+        <div class="trend-item" onclick="app.filterByTopic('Nest')">
+          <span class="trend-tag">#Nest</span>
+          <span class="trend-count">Trending Community</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Auth Modal (Sign In / Register) -->
+  <div class="modal" id="authModal">
+    <div class="modal-content">
+      <button class="modal-close" onclick="app.closeAuthModal()">&times;</button>
+      
+      <!-- Google Sign In Button Container -->
+      <div style="margin-bottom: 1.25rem; text-align: center;">
+        <div id="googleSignInBtn" style="display: flex; justify-content: center; min-height: 44px;"></div>
+      </div>
+
+      <div style="display: flex; align-items: center; text-align: center; margin: 1.1rem 0 1.25rem; color: var(--text-dim); font-size: 0.82rem; font-weight: 600;">
+        <span style="flex: 1; border-bottom: 1px solid var(--border-color);"></span>
+        <span style="padding: 0 0.75rem; text-transform: uppercase;">or continue with email</span>
+        <span style="flex: 1; border-bottom: 1px solid var(--border-color);"></span>
+      </div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab-btn active" id="loginTabBtn" onclick="app.switchAuthTab('login')">Sign In</button>
+        <button class="auth-tab-btn" id="registerTabBtn" onclick="app.switchAuthTab('register')">Create Account</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm" onsubmit="app.handleLogin(event)" class="auth-form">
+        <div class="form-group">
+          <label>Username or Email</label>
+          <input type="text" id="loginUsername" required placeholder="Enter your username or email">
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="loginPassword" required placeholder="Enter password">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="registerForm" onsubmit="app.handleRegister(event)" class="auth-form" style="display: none;">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="regName" required placeholder="e.g. John Doe">
+        </div>
+        <div class="form-group">
+          <label style="display: flex; justify-content: space-between; align-items: center;">
+            <span>Username</span>
+            <span id="usernameCheckMsg" style="font-size: 0.76rem; font-weight: normal;"></span>
+          </label>
+          <input type="text" id="regUsername" required placeholder="e.g. johndoe" oninput="app.checkUsernameAvailability(this.value)">
+        </div>
+        <div class="form-group">
+          <label>Email Address</label>
+          <input type="email" id="regEmail" required placeholder="e.g. john@example.com">
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="regPassword" minlength="4" required placeholder="Create a strong password">
+        </div>
+        <div class="form-group">
+          <label>Short Bio</label>
+          <input type="text" id="regBio" placeholder="What brings you to Nest?">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Join Nest</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Profile Modal -->
+  <div class="modal" id="editProfileModal">
+    <div class="modal-content">
+      <button class="modal-close" onclick="app.closeEditProfileModal()">&times;</button>
+      <h2 style="font-size:1.3rem; font-weight:800; margin-bottom:1.25rem;">Edit Profile</h2>
+      <form id="editProfileForm" onsubmit="app.handleUpdateProfile(event)" class="auth-form">
+        <!-- Interactive Avatar Preview & Change Section -->
+        <div style="display: flex; flex-direction: column; align-items: center; margin-bottom: 1.25rem; gap: 0.75rem;">
+          <div style="position: relative; width: 90px; height: 90px; cursor: pointer;" onclick="document.getElementById('avatarFileInput').click()" title="Click to upload new photo">
+            <img src="" id="editAvatarPreview" alt="Avatar preview" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 3px solid var(--primary); background: var(--bg-subtle);">
+            <div style="position: absolute; inset: 0; background: rgba(0,0,0,0.45); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 1.2rem; opacity: 0; transition: opacity 0.2s;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0'">
+              <i class="fa-solid fa-camera"></i>
+            </div>
+          </div>
+          <div style="display: flex; gap: 0.5rem;">
+            <button type="button" class="btn btn-secondary" style="padding: 0.35rem 0.85rem; font-size: 0.8rem;" onclick="document.getElementById('avatarFileInput').click()">
+              <i class="fa-solid fa-arrow-up-from-bracket"></i> Upload Photo
+            </button>
+            <button type="button" class="btn btn-secondary" style="padding: 0.35rem 0.85rem; font-size: 0.8rem;" onclick="app.generateRandomAvatar()">
+              <i class="fa-solid fa-dice"></i> Random
+            </button>
+          </div>
+          <!-- Hidden avatar file input -->
+          <input type="file" id="avatarFileInput" class="file-input-hidden" accept="image/*" onchange="app.handleAvatarUpload(event)">
+        </div>
+
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" id="editUsername" required placeholder="Choose a unique username">
+        </div>
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="editName" required>
+        </div>
+        <div class="form-group">
+          <label>Bio</label>
+          <textarea id="editBio" rows="3" placeholder="Tell everyone about yourself..."></textarea>
+        </div>
+        <div class="form-group">
+          <label>Or Paste Image URL</label>
+          <input type="url" id="editAvatar" placeholder="https://example.com/avatar.jpg" oninput="document.getElementById('editAvatarPreview').src = this.value">
+        </div>
+        <div class="form-group">
+          <label>Theme Preference</label>
+          <select id="editThemeSelect">
+            <option value="dark">🌙 Dark Theme</option>
+            <option value="light">☀️ Light Theme</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Account Privacy</label>
+          <select id="editPrivacySelect">
+            <option value="0">🌐 Public Account (Anyone can see your spots)</option>
+            <option value="1">🔒 Private Account (Only approved followers see your spots)</option>
+          </select>
+        </div>
+        <div style="margin-top: 0.5rem; text-align: center;">
+          <a href="javascript:void(0)" onclick="app.closeEditProfileModal(); app.openPrivacySettingsModal();" style="color:var(--primary); font-size:0.85rem; text-decoration:none; display:inline-flex; align-items:center; gap:0.4rem;">
+            <i class="fa-solid fa-gear"></i> Advanced Privacy & Security Settings
+          </a>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Save Changes</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Video Call Modal -->
+  <div id="videoCallModal" class="modal" style="display: none; z-index: 9999;">
+    <div class="video-call-box">
+      <!-- Call Header / User info -->
+      <div class="video-call-header">
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+          <img src="" id="callPartnerAvatar" class="avatar" style="width: 40px; height: 40px;">
+          <div>
+            <h3 id="callPartnerName" style="font-size: 1.05rem; margin: 0; color: #fff;">Connecting...</h3>
+            <span id="callStatusText" style="font-size: 0.8rem; color: #a5b4fc;">Ringing...</span>
+          </div>
+        </div>
+        <div id="callDuration" style="font-size: 0.85rem; font-weight: 700; color: #10b981; display: none;">00:00</div>
+      </div>
+
+      <!-- Video Streams Area -->
+      <div class="video-grid" id="videoGrid">
+        <!-- Remote Video (Primary) -->
+        <video id="remoteVideo" autoplay playsinline class="remote-video"></video>
+        <!-- Remote placeholder when video off -->
+        <div id="remoteVideoPlaceholder" class="video-placeholder">
+          <img src="" id="remotePlaceholderAvatar" class="avatar" style="width: 90px; height: 90px; border: 3px solid var(--primary);">
+          <h4 id="remotePlaceholderName" style="margin-top: 0.75rem; color: #fff;">User</h4>
+          <span style="font-size: 0.85rem; color: var(--text-muted);">Camera is off</span>
+        </div>
+
+        <!-- Local Video (Picture-in-Picture) -->
+        <div class="local-video-wrapper">
+          <video id="localVideo" autoplay playsinline muted class="local-video"></video>
+        </div>
+      </div>
+
+      <!-- Call Controls Toolbar -->
+      <div class="call-controls">
+        <button type="button" class="call-btn btn-toggle-mic" id="btnToggleMic" onclick="app.toggleMic()" title="Mute/Unmute Mic">
+          <i class="fa-solid fa-microphone" id="micIcon"></i>
+        </button>
+        <button type="button" class="call-btn btn-toggle-cam" id="btnToggleCam" onclick="app.toggleCam()" title="Turn Camera On/Off">
+          <i class="fa-solid fa-video" id="camIcon"></i>
+        </button>
+        <button type="button" class="call-btn btn-end-call" onclick="app.endCall()" title="End Call">
+          <i class="fa-solid fa-phone-slash"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Incoming Call Ringing Modal -->
+  <div id="incomingCallModal" class="modal" style="display: none; z-index: 10000;">
+    <div class="modal-card incoming-call-card" style="text-align: center; max-width: 360px; padding: 2.2rem 1.5rem;">
+      <div class="pulse-call-avatar">
+        <img src="" id="incomingCallerAvatar" class="avatar" style="width: 80px; height: 80px; border: 3px solid var(--primary); margin: 0 auto;">
+      </div>
+      <h3 id="incomingCallerName" style="margin-top: 1.25rem; font-size: 1.25rem; color: var(--text-main);">Incoming Call</h3>
+      <p id="incomingCallerUsername" style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.8rem;">@username is calling you...</p>
+
+      <div style="display: flex; justify-content: center; gap: 1.25rem;">
+        <button class="call-btn btn-accept-call" onclick="app.acceptIncomingCall()" title="Accept Call">
+          <i class="fa-solid fa-phone"></i>
+        </button>
+        <button class="call-btn btn-end-call" onclick="app.rejectIncomingCall()" title="Decline Call">
+          <i class="fa-solid fa-phone-slash"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Spot Modal -->
+  <div id="createStoryModal" class="modal" style="display: none; z-index: 10005;">
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-circle-plus" style="color:var(--primary)"></i> Create New Spot</h3>
+        <button class="modal-close" onclick="app.closeCreateStoryModal()">&times;</button>
+      </div>
+      <form onsubmit="app.handlePublishStory(event)">
+        <div style="text-align: center; margin-bottom: 1.25rem;">
+          <div id="storyMediaPreviewContainer" style="width: 100%; height: 260px; background: #000; border-radius: var(--radius-lg); overflow: hidden; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--border-color); cursor: pointer;" onclick="document.getElementById('storyFileInput').click()">
+            <div id="storyUploadPlaceholder" style="color: var(--text-muted);">
+              <i class="fa-solid fa-cloud-arrow-up" style="font-size: 2.5rem; color: var(--primary); margin-bottom: 0.5rem; display: block;"></i>
+              <span style="font-weight: 600;">Tap to upload photo or video</span>
+              <p style="font-size: 0.75rem; margin-top: 4px; color: var(--text-dim);">Disappears in 24 hours</p>
+            </div>
+            <img id="storyMediaImgPreview" src="" alt="Spot preview" style="display: none; width: 100%; height: 100%; object-fit: contain;">
+          </div>
+          <!-- Hidden Spot File Input -->
+          <input type="file" id="storyFileInput" class="file-input-hidden" accept="image/*,video/*" onchange="app.handleStoryFileUpload(event)">
+        </div>
+
+        <div class="form-group">
+          <label>Or Paste Image / GIF URL</label>
+          <input type="url" id="storyMediaUrl" placeholder="https://media.giphy.com/..." oninput="app.updateStoryMediaUrlPreview(this.value)">
+        </div>
+
+        <div class="form-group">
+          <label>Caption (optional)</label>
+          <input type="text" id="storyCaption" placeholder="Add a vibe or caption...">
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" style="padding: 0.8rem; font-weight: 700;">
+          <i class="fa-solid fa-paper-plane"></i> Share to Spot
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Fullscreen Spot Viewer Modal -->
+  <div id="storyViewerModal" class="modal story-viewer-modal" style="display: none; z-index: 10010;">
+    <div class="story-viewer-box">
+      <!-- Spot Progress Bars Header -->
+      <div class="story-progress-container" id="storyProgressBarContainer"></div>
+
+      <!-- Spot User Meta Bar -->
+      <div class="story-viewer-header">
+        <div style="display: flex; align-items: center; gap: 0.65rem;">
+          <img src="" id="storyViewerAvatar" class="avatar" style="width: 36px; height: 36px; border: 2px solid #fff;">
+          <div>
+            <div id="storyViewerName" style="font-weight: 700; color: #fff; font-size: 0.92rem; text-shadow: 0 1px 4px rgba(0,0,0,0.8);">Username</div>
+            <div id="storyViewerTime" style="font-size: 0.72rem; color: rgba(255,255,255,0.75);">1h ago</div>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.6rem;">
+          <button id="storyDeleteBtn" class="story-ctrl-btn" style="display: none;" onclick="app.deleteCurrentStory()" title="Delete Spot">
+            <i class="fa-regular fa-trash-can"></i>
+          </button>
+          <button class="story-ctrl-btn" onclick="app.closeStoryViewer()">&times;</button>
+        </div>
+      </div>
+
+      <!-- Spot Media Display -->
+      <div class="story-viewer-media-wrapper">
+        <img id="storyViewerImg" src="" alt="Spot media">
+        <div id="storyViewerCaption" class="story-viewer-caption"></div>
+
+        <!-- Tap navigation zones -->
+        <div class="story-tap-zone left" onclick="app.prevStory()"></div>
+        <div class="story-tap-zone right" onclick="app.nextStory()"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Privacy & Security Settings Modal -->
+  <div id="privacySettingsModal" class="modal" style="display: none; z-index: 10006;">
+    <div class="modal-card" style="max-width: 500px;">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-shield-halved" style="color:var(--primary)"></i> Privacy & Safety Settings</h3>
+        <button class="modal-close" onclick="app.closePrivacySettingsModal()">&times;</button>
+      </div>
+      <form onsubmit="app.handleSavePrivacySettings(event)">
+        <!-- Account Privacy Type -->
+        <div class="privacy-setting-item">
+          <div class="privacy-setting-text">
+            <h4><i class="fa-solid fa-lock" style="color:var(--primary); font-size:0.95rem;"></i> Private Account</h4>
+            <p>Only people you approve can see your profile spots and media. Existing followers aren't affected.</p>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="privTogglePrivate">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <!-- Direct Message Permissions -->
+        <div class="privacy-setting-item">
+          <div class="privacy-setting-text">
+            <h4><i class="fa-regular fa-paper-plane" style="color:var(--primary); font-size:0.95rem;"></i> Allow Direct Messages From</h4>
+            <p>Control who is allowed to send you private chat messages and stickers.</p>
+          </div>
+          <select id="privSelectDMs" class="privacy-select-small">
+            <option value="everyone">🌐 Everyone</option>
+            <option value="following">👥 People I Follow</option>
+            <option value="nobody">🚫 Nobody</option>
+          </select>
+        </div>
+
+        <!-- Activity / Live Presence -->
+        <div class="privacy-setting-item">
+          <div class="privacy-setting-text">
+            <h4><i class="fa-solid fa-circle-dot" style="color:#10b981; font-size:0.9rem;"></i> Show Active / Live Status</h4>
+            <p>Let other community members see when you are currently online in Nest.</p>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="privToggleOnline">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <!-- Search Engine & Discovery Visibility -->
+        <div class="privacy-setting-item">
+          <div class="privacy-setting-text">
+            <h4><i class="fa-solid fa-eye-slash" style="color:var(--text-muted); font-size:0.95rem;"></i> Hide Profile from Search</h4>
+            <p>Prevent your @username and profile from appearing in the search bar and Explore suggestions.</p>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="privToggleHideSearch">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <!-- Tagging & Mentions -->
+        <div class="privacy-setting-item">
+          <div class="privacy-setting-text">
+            <h4><i class="fa-solid fa-at" style="color:var(--primary); font-size:0.95rem;"></i> Allow Mentions & Tags</h4>
+            <p>Allow other creators to tag or mention your @username in spot comments.</p>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="privToggleTagging">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div style="margin-top: 1.5rem; display: flex; gap: 0.75rem;">
+          <button type="submit" class="btn btn-primary" style="flex: 1; padding: 0.75rem; font-weight: 700;">
+            Save Privacy Settings
+          </button>
+          <button type="button" class="btn btn-secondary" onclick="app.closePrivacySettingsModal()" style="padding: 0.75rem 1.25rem;">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Connect Vibe & Interests Modal -->
+  <div id="editConnectProfileModal" class="modal" style="display: none; z-index: 10007;">
+    <div class="modal-card" style="max-width: 460px;">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary)"></i> Your Connecting Vibe</h3>
+        <button class="modal-close" onclick="app.closeEditConnectProfileModal()">&times;</button>
+      </div>
+      <form onsubmit="app.handleSaveConnectProfile(event)">
+        <div class="form-group">
+          <label>Your Current Vibe / Status</label>
+          <input type="text" id="connVibeStatus" placeholder="e.g. 🌿 Chilling in the park | 💻 Coding Nest">
+        </div>
+        <div class="form-group">
+          <label>Interests & Hobbies (comma-separated)</label>
+          <input type="text" id="connInterests" placeholder="e.g. Photography, Nature, Tech, Music, Hiking">
+          <div style="margin-top:0.35rem; display:flex; flex-wrap:wrap; gap:0.3rem;">
+            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Nature')">+ Nature</span>
+            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Photography')">+ Photography</span>
+            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Music')">+ Music</span>
+            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Coding')">+ Coding</span>
+            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Fitness')">+ Fitness</span>
+            <span class="interest-tag" style="cursor:pointer;" onclick="app.appendInterestTag('Travel')">+ Travel</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>City / Location (for nearby radar)</label>
+          <input type="text" id="connCity" placeholder="e.g. Chennai, Bangalore, San Francisco">
+        </div>
+        <div class="form-group">
+          <label>Looking For</label>
+          <select id="connLookingFor">
+            <option value="friends">🤝 New Friends & Connections</option>
+            <option value="creators">🎨 Creators & Collaborators</option>
+            <option value="chill">☕ Casual Chilling & Chats</option>
+            <option value="collab">🚀 Tech & Project Partners</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" style="padding:0.75rem; font-weight:700;">
+          Save Connecting Vibe
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create Live Voice Room Modal -->
+  <div id="createVoiceRoomModal" class="modal" style="display: none; z-index: 10007;">
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-microphone-lines" style="color:#10b981"></i> Start a Live Huddle</h3>
+        <button class="modal-close" onclick="app.closeCreateVoiceRoomModal()">&times;</button>
+      </div>
+      <form onsubmit="app.handleCreateVoiceRoom(event)">
+        <div class="form-group">
+          <label>Huddle Topic</label>
+          <input type="text" id="voiceRoomTopic" required placeholder="e.g. Weekend chill talk, Music discussion, Tech chat">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <select id="voiceRoomCategory">
+            <option value="Chilling">☕ Casual & Chilling</option>
+            <option value="Nature">🌿 Nature & Outdoors</option>
+            <option value="Tech">💻 Tech & Building</option>
+            <option value="Music">🎵 Music & Vibes</option>
+            <option value="Gaming">🎮 Gaming Hangout</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" style="padding:0.75rem; font-weight:700;">
+          <i class="fa-solid fa-broadcast-tower"></i> Launch Huddle
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- GIF & Sticker Picker Modal / Popup -->
+  <div id="gifPickerModal" class="modal" style="display: none; z-index: 10008;">
+    <div class="modal-card gif-picker-card" style="max-width: 480px; height: 520px; display: flex; flex-direction: column;">
+      <div class="modal-header" style="margin-bottom: 0.75rem;">
+        <h3><i class="fa-solid fa-face-smile" style="color:#eab308"></i> Pick a GIF or Sticker</h3>
+        <button class="modal-close" onclick="app.closeGifPicker()">&times;</button>
+      </div>
+
+      <!-- Search & Tabs -->
+      <div style="display: flex; gap: 0.5rem; margin-bottom: 0.75rem;">
+        <div style="position: relative; flex: 1;">
+          <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 12px; top: 11px; color: var(--text-dim); font-size: 0.85rem;"></i>
+          <input type="text" id="gifSearchInput" placeholder="Search GIFs & Stickers (e.g., happy, vibe, nature)..." style="width: 100%; padding-left: 2.2rem;" oninput="app.searchGifs(this.value)">
+        </div>
+      </div>
+
+      <div class="gif-category-tags">
+        <button class="gif-tag-btn active" onclick="app.filterGifs('trending')">🔥 Trending</button>
+        <button class="gif-tag-btn" onclick="app.filterGifs('reactions')">😂 Reactions</button>
+        <button class="gif-tag-btn" onclick="app.filterGifs('vibe')">✨ Vibe</button>
+        <button class="gif-tag-btn" onclick="app.filterGifs('nature')">🌿 Nature</button>
+        <button class="gif-tag-btn" onclick="app.filterGifs('love')">❤️ Love</button>
+      </div>
+
+      <!-- GIFs Grid -->
+      <div class="gif-grid" id="gifGridContainer">
+        <!-- Rendered dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation Bar (Mobile & Small Tablets) -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav">
+    <button class="mobile-nav-btn active" id="mobMenuHome" onclick="app.showFeed('all')" title="Home">
+      <i class="fa-solid fa-house"></i>
+      <span>Home</span>
+    </button>
+    <button class="mobile-nav-btn" id="mobMenuConnect" onclick="app.showConnectHub()" title="Connect">
+      <i class="fa-solid fa-users-viewfinder"></i>
+      <span>Connect</span>
+    </button>
+    <button class="mobile-nav-btn" id="mobMenuExplore" onclick="app.showExplore()" title="Explore">
+      <i class="fa-solid fa-compass"></i>
+      <span>Explore</span>
+    </button>
+    <button class="mobile-nav-btn auth-only" id="mobMenuCreate" onclick="app.focusCreatePost()" title="New Spot">
+      <div class="mobile-create-fab">
+        <i class="fa-solid fa-plus"></i>
+      </div>
+    </button>
+    <button class="mobile-nav-btn auth-only" id="mobMenuNotifications" onclick="app.showNotifications()" title="Notifications">
+      <div style="position: relative; display: inline-flex;">
+        <i class="fa-regular fa-bell"></i>
+        <span id="mobNotifBadge" style="display: none; position: absolute; top: -5px; right: -7px; background: var(--like); color: #fff; font-size: 0.65rem; font-weight: 800; border-radius: 9999px; padding: 1px 4px;"></span>
+      </div>
+      <span>Alerts</span>
+    </button>
+    <button class="mobile-nav-btn" id="mobMenuConnect" onclick="app.showConnectHub()" title="Connect">
+      <i class="fa-solid fa-users-viewfinder"></i>
+      <span>Connect</span>
+    </button>
+    <button class="mobile-nav-btn auth-only" id="mobMenuMessages" onclick="app.showMessages()" title="Messages">
+      <div style="position: relative; display: inline-flex;">
+        <i class="fa-regular fa-paper-plane"></i>
+        <span id="mobMessagesBadge" style="display: none; position: absolute; top: -5px; right: -7px; background: var(--primary); color: #fff; font-size: 0.65rem; font-weight: 800; border-radius: 9999px; padding: 1px 4px;"></span>
+      </div>
+      <span>Chats</span>
+    </button>
+    <button class="mobile-nav-btn auth-only" id="mobMenuProfile" onclick="app.showMyProfile()" title="Profile">
+      <i class="fa-regular fa-user"></i>
+      <span>Profile</span>
+    </button>
+  </nav>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast"></div>
+
+  <script src="app.js?v=2026112801"></script>
+</body>
+</html>
