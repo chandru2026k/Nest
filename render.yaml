@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: nest
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: NODE_VERSION
+        value: 20.18.0
+      - key: JWT_SECRET
+        value: nest_secret_key_2026_xyz
+      - key: GOOGLE_CLIENT_ID
+        value: 679576777730-r3om9cbrloncgneitb0effo2b3695t2t.apps.googleusercontent.com
