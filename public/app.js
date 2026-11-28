@@ -466,8 +466,10 @@ const app = {
   handleClickMyStory() {
     if (!state.token) return this.openAuthModal('login');
     const myGroup = (state.activeStoryGroups || []).find(g => g.is_self);
-    if (myGroup && myGroup.stories.length > 0) {
-      this.openStoryViewer(0);
+    if (myGroup && myGroup.stories && myGroup.stories.length > 0) {
+      // Find index of myGroup in activeStoryGroups
+      const groupIdx = (state.activeStoryGroups || []).findIndex(g => g.is_self);
+      this.openStoryViewer(groupIdx >= 0 ? groupIdx : 0);
     } else {
       this.openCreateStoryModal();
     }
@@ -483,12 +485,19 @@ const app = {
   },
 
   closeCreateStoryModal() {
-    document.getElementById('createStoryModal').style.display = 'none';
+    const modal = document.getElementById('createStoryModal');
+    if (modal) modal.style.display = 'none';
+    const fileInput = document.getElementById('storyFileInput');
+    if (fileInput) fileInput.value = '';
   },
 
   async handleStoryFileUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
+
+    if (!state.token) {
+      return this.openAuthModal('login');
+    }
 
     const formData = new FormData();
     formData.append('media', file);
@@ -499,6 +508,10 @@ const app = {
         method: 'POST',
         body: formData
       });
+
+      if (!data || !data.url) {
+        throw new Error(data && data.error ? data.error : 'Failed to obtain upload URL');
+      }
 
       this.updateStoryMediaUrlPreview(data.url);
       this.toast('Spot media ready! Click "Share to Spot" to publish 📸');
@@ -559,7 +572,11 @@ const app = {
     state.currentStoryIndex = 0;
 
     const modal = document.getElementById('storyViewerModal');
-    if (modal) modal.style.display = 'flex';
+    if (modal) {
+      modal.style.display = 'flex';
+      modal.style.opacity = '1';
+      modal.style.visibility = 'visible';
+    }
 
     this.displayCurrentStory();
   },
@@ -570,7 +587,11 @@ const app = {
       state.storyTimer = null;
     }
     const modal = document.getElementById('storyViewerModal');
-    if (modal) modal.style.display = 'none';
+    if (modal) {
+      modal.style.display = 'none';
+      modal.style.opacity = '';
+      modal.style.visibility = '';
+    }
   },
 
   displayCurrentStory() {
@@ -586,7 +607,7 @@ const app = {
     // Setup Header
     const avatar = group.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${group.username}`;
     document.getElementById('storyViewerAvatar').src = avatar;
-    document.getElementById('storyViewerName').innerText = group.name;
+    document.getElementById('storyViewerName').innerText = group.name || group.username;
     document.getElementById('storyViewerTime').innerText = new Date(story.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     // Show delete button if own story
@@ -595,14 +616,19 @@ const app = {
 
     // Media and caption
     const imgEl = document.getElementById('storyViewerImg');
-    imgEl.src = story.media_url;
+    if (imgEl) {
+      imgEl.src = story.media_url;
+      imgEl.style.display = 'block';
+    }
 
     const captionEl = document.getElementById('storyViewerCaption');
-    if (story.caption && story.caption.trim()) {
-      captionEl.innerText = story.caption;
-      captionEl.style.display = 'block';
-    } else {
-      captionEl.style.display = 'none';
+    if (captionEl) {
+      if (story.caption && story.caption.trim()) {
+        captionEl.innerText = story.caption;
+        captionEl.style.display = 'block';
+      } else {
+        captionEl.style.display = 'none';
+      }
     }
 
     // Progress bars
