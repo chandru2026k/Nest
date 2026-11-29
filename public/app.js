@@ -1089,7 +1089,7 @@ const app = {
 
         ${post.image_url ? `
           <div class="post-image-container" onclick="app.openImageFull('${this.escapeHTML(post.image_url)}')">
-            <img src="${this.escapeHTML(post.image_url)}" class="post-image" alt="Post attachment" loading="lazy">
+            <img src="${this.escapeHTML(post.image_url)}" class="post-image" alt="Post attachment" loading="lazy" onerror="this.parentElement.style.display='none'">
           </div>
         ` : ''}
 
