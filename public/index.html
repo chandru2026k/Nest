@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Nest 🪺 - Real-Time Social & Spots</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2026112906">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -319,7 +319,7 @@
         </div>
         <div class="form-group">
           <label>Or Paste Image URL</label>
-          <input type="url" id="editAvatar" placeholder="https://example.com/avatar.jpg" oninput="document.getElementById('editAvatarPreview').src = this.value">
+          <input type="text" id="editAvatar" placeholder="https://example.com/avatar.jpg or /uploads/..." oninput="document.getElementById('editAvatarPreview').src = this.value">
         </div>
         <div class="form-group">
           <label>Theme Preference</label>
@@ -647,6 +647,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=2026112903"></script>
+  <script src="app.js?v=2026112906"></script>
 </body>
 </html>

@@ -1236,6 +1236,11 @@ const app = {
       contentInput.value = '';
       this.clearMediaAttachment();
 
+      // Ensure local state stores the newly created post
+      if (data.post) {
+        state.allPosts.unshift(data.post);
+      }
+
       this.toast('Shared to Nest! 🪺');
       
       // Prepend post to feed
