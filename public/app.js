@@ -59,6 +59,27 @@ async function api(endpoint, options = {}) {
 
 // App Logic
 const app = {
+  // Helper to render chat message content (supports inline images/GIFs, links, and text)
+  renderMessageContent(content) {
+    if (!content) return '';
+    const trimmed = content.trim();
+
+    // Check if message is an image or GIF URL
+    const isImageOrGif = /^(https?:\/\/.*\.(?:png|jpg|jpeg|gif|webp)(\?.*)?)$/i.test(trimmed) ||
+                         trimmed.includes('giphy.com/media/') ||
+                         trimmed.startsWith('/uploads/');
+
+    if (isImageOrGif) {
+      return `
+        <div class="chat-media-attachment" onclick="app.openImageFull('${this.escapeHTML(trimmed)}')">
+          <img src="${this.escapeHTML(trimmed)}" alt="GIF / Image" loading="lazy" class="chat-media-img" onerror="this.parentElement.innerHTML='<a href=\\'${this.escapeHTML(trimmed)}\\' target=\\'_blank\\'>${this.escapeHTML(trimmed)}</a>'">
+        </div>
+      `;
+    }
+
+    return this.escapeHTML(content);
+  },
+
   async init() {
     this.initTheme();
     this.initRealtimeSocket();
@@ -973,7 +994,16 @@ const app = {
     state.activeFilter = filter;
     state.activeChatUsername = null;
 
+    // Show feed elements
     document.getElementById('postsStream').style.display = 'block';
+    const storiesContainer = document.getElementById('storiesContainer');
+    if (storiesContainer) storiesContainer.style.display = 'flex';
+    const createPostCard = document.getElementById('createPostCard');
+    if (createPostCard && state.token) createPostCard.style.display = 'block';
+    const feedTabs = document.getElementById('feedTabsContainer');
+    if (feedTabs) feedTabs.style.display = 'flex';
+
+    // Hide secondary views
     document.getElementById('profileView').style.display = 'none';
     document.getElementById('exploreView').style.display = 'none';
     const notifView = document.getElementById('notificationsView');
@@ -1458,6 +1488,16 @@ const app = {
       document.getElementById('mobMenuProfile')?.classList.add('active');
     }
 
+    // Hide feed components
+    const storiesContainer = document.getElementById('storiesContainer');
+    if (storiesContainer) storiesContainer.style.display = 'none';
+    const createPostCard = document.getElementById('createPostCard');
+    if (createPostCard) createPostCard.style.display = 'none';
+    const feedTabs = document.getElementById('feedTabsContainer');
+    if (feedTabs) feedTabs.style.display = 'none';
+    const newPostsPill = document.getElementById('newPostsPill');
+    if (newPostsPill) newPostsPill.style.display = 'none';
+
     document.getElementById('postsStream').style.display = 'none';
     document.getElementById('exploreView').style.display = 'none';
     const notifView = document.getElementById('notificationsView');
@@ -1769,6 +1809,16 @@ const app = {
     document.getElementById('menuNotifications')?.classList.add('active');
     document.getElementById('mobMenuNotifications')?.classList.add('active');
 
+    // Hide feed components
+    const storiesContainer = document.getElementById('storiesContainer');
+    if (storiesContainer) storiesContainer.style.display = 'none';
+    const createPostCard = document.getElementById('createPostCard');
+    if (createPostCard) createPostCard.style.display = 'none';
+    const feedTabs = document.getElementById('feedTabsContainer');
+    if (feedTabs) feedTabs.style.display = 'none';
+    const newPostsPill = document.getElementById('newPostsPill');
+    if (newPostsPill) newPostsPill.style.display = 'none';
+
     document.getElementById('postsStream').style.display = 'none';
     document.getElementById('profileView').style.display = 'none';
     document.getElementById('exploreView').style.display = 'none';
@@ -1956,6 +2006,16 @@ const app = {
     document.getElementById('menuMessages')?.classList.add('active');
     document.getElementById('mobMenuMessages')?.classList.add('active');
 
+    // Hide feed components
+    const storiesContainer = document.getElementById('storiesContainer');
+    if (storiesContainer) storiesContainer.style.display = 'none';
+    const createPostCard = document.getElementById('createPostCard');
+    if (createPostCard) createPostCard.style.display = 'none';
+    const feedTabs = document.getElementById('feedTabsContainer');
+    if (feedTabs) feedTabs.style.display = 'none';
+    const newPostsPill = document.getElementById('newPostsPill');
+    if (newPostsPill) newPostsPill.style.display = 'none';
+
     document.getElementById('postsStream').style.display = 'none';
     document.getElementById('profileView').style.display = 'none';
     document.getElementById('exploreView').style.display = 'none';
@@ -2108,8 +2168,8 @@ const app = {
             const time = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             return `
               <div class="chat-bubble-row ${isMe ? 'sent' : 'received'}" id="msg-${m.id}">
-                <div class="chat-bubble">
-                  ${this.escapeHTML(m.content)}
+                <div class="chat-bubble ${/^(https?:\/\/.*\.(?:png|jpg|jpeg|gif|webp)|.*giphy\.com\/media\/|\/uploads\/)/i.test(m.content ? m.content.trim() : '') ? 'chat-bubble-media' : ''}">
+                  ${this.renderMessageContent(m.content)}
                   <div class="chat-bubble-time">${time}</div>
                 </div>
               </div>
@@ -2213,10 +2273,11 @@ const app = {
     if (placeholder) container.innerHTML = '';
 
     const time = new Date(msg.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const isMedia = /^(https?:\/\/.*\.(?:png|jpg|jpeg|gif|webp)|.*giphy\.com\/media\/|\/uploads\/)/i.test(msg.content ? msg.content.trim() : '');
     const bubbleHTML = `
       <div class="chat-bubble-row ${isMe ? 'sent' : 'received'}" id="msg-${msg.id || Date.now()}" style="animation: modalEnter 0.2s ease;">
-        <div class="chat-bubble">
-          ${this.escapeHTML(msg.content)}
+        <div class="chat-bubble ${isMedia ? 'chat-bubble-media' : ''}">
+          ${this.renderMessageContent(msg.content)}
           <div class="chat-bubble-time">${time}</div>
         </div>
       </div>
@@ -2277,6 +2338,16 @@ const app = {
     state.currentView = 'explore';
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
     document.getElementById('menuExplore')?.classList.add('active');
+
+    // Hide feed components
+    const storiesContainer = document.getElementById('storiesContainer');
+    if (storiesContainer) storiesContainer.style.display = 'none';
+    const createPostCard = document.getElementById('createPostCard');
+    if (createPostCard) createPostCard.style.display = 'none';
+    const feedTabs = document.getElementById('feedTabsContainer');
+    if (feedTabs) feedTabs.style.display = 'none';
+    const newPostsPill = document.getElementById('newPostsPill');
+    if (newPostsPill) newPostsPill.style.display = 'none';
 
     document.getElementById('postsStream').style.display = 'none';
     document.getElementById('profileView').style.display = 'none';
