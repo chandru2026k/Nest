@@ -450,6 +450,14 @@
     </div>
   </div>
 
+  <!-- Fullscreen Image Lightbox Modal -->
+  <div id="imageLightboxModal" class="modal" style="display: none; z-index: 10020; background: rgba(0,0,0,0.92); backdrop-filter: blur(8px);" onclick="app.closeImageLightbox()">
+    <button class="modal-close" style="position: absolute; top: 1.25rem; right: 1.5rem; color: #fff; font-size: 2rem; z-index: 10021;" onclick="app.closeImageLightbox()">&times;</button>
+    <div style="max-width: 90vw; max-height: 90vh; display: flex; align-items: center; justify-content: center; position: relative;" onclick="event.stopPropagation()">
+      <img id="lightboxImg" src="" alt="Full view" style="max-width: 100%; max-height: 90vh; object-fit: contain; border-radius: var(--radius-lg); box-shadow: 0 10px 40px rgba(0,0,0,0.8);">
+    </div>
+  </div>
+
   <!-- Fullscreen Spot Viewer Modal -->
   <div id="storyViewerModal" class="modal story-viewer-modal" style="display: none; z-index: 10010;">
     <div class="story-viewer-box">
@@ -639,6 +647,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=2026112813"></script>
+  <script src="app.js?v=2026112901"></script>
 </body>
 </html>

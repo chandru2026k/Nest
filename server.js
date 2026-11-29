@@ -148,8 +148,12 @@ app.get('/api/status', (req, res) => {
   res.json({ status: 'ok', app: 'Nest Social Platform API', online: activeOnlineUsers.size, version: '1.2.0' });
 });
 
-// Fallback to index.html for single-page style navigation
+// Fallback to index.html for client-side single page navigation (excluding missing static files)
 app.get('{*path}', (req, res) => {
+  // If the path looks like a static file (e.g. /uploads/..., .css, .js, .png, .jpg), return 404 instead of index.html
+  if (/\.[a-zA-Z0-9]+$/.test(req.path) || req.path.startsWith('/uploads/')) {
+    return res.status(404).send('Not found');
+  }
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 

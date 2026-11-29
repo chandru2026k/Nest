@@ -7,9 +7,14 @@ const { authenticateToken, optionalToken } = require('../middleware/auth');
 const router = express.Router();
 
 // Multer storage for image uploads
+const uploadsDirectory = path.join(__dirname, '..', 'public', 'uploads');
+if (!require('fs').existsSync(uploadsDirectory)) {
+  require('fs').mkdirSync(uploadsDirectory, { recursive: true });
+}
+
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    cb(null, path.join(__dirname, '..', 'public', 'uploads'));
+    cb(null, uploadsDirectory);
   },
   filename: function (req, file, cb) {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);

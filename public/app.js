@@ -1189,7 +1189,20 @@ const app = {
   },
 
   openImageFull(url) {
-    window.open(url, '_blank');
+    if (!url) return;
+    const modal = document.getElementById('imageLightboxModal');
+    const img = document.getElementById('lightboxImg');
+    if (modal && img) {
+      img.src = url;
+      modal.style.display = 'flex';
+    } else {
+      window.open(url, '_blank');
+    }
+  },
+
+  closeImageLightbox() {
+    const modal = document.getElementById('imageLightboxModal');
+    if (modal) modal.style.display = 'none';
   },
 
   insertEmoji(emoji) {
