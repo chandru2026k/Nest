@@ -247,13 +247,13 @@ async function initDb() {
       sqliteDb.run(`
         CREATE TABLE IF NOT EXISTS notifications (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
-          user_id INTEGER NOT NULL,
+          recipient_id INTEGER NOT NULL,
           sender_id INTEGER NOT NULL,
           type TEXT NOT NULL,
           post_id INTEGER,
           is_read INTEGER DEFAULT 0,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+          FOREIGN KEY (recipient_id) REFERENCES users (id) ON DELETE CASCADE,
           FOREIGN KEY (sender_id) REFERENCES users (id) ON DELETE CASCADE,
           FOREIGN KEY (post_id) REFERENCES posts (id) ON DELETE CASCADE
         )
