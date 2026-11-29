@@ -532,6 +532,47 @@ const app = {
     if (fileInput) fileInput.value = '';
   },
 
+  // Helper to read and optimize image file to base64 Data URL (ensuring permanent persistence in cloud DB)
+  async fileToDataUrl(file, maxWidth = 1200, maxHeight = 1200, quality = 0.85) {
+    return new Promise((resolve, reject) => {
+      // If it's a GIF or video, read directly as base64 without canvas downscaling to preserve animation/frames
+      if (file.type === 'image/gif' || file.type.startsWith('video/')) {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxWidth || height > maxHeight) {
+            if (width > height) {
+              height = Math.round((height * maxWidth) / width);
+              width = maxWidth;
+            } else {
+              width = Math.round((width * maxHeight) / height);
+              height = maxHeight;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL(file.type || 'image/jpeg', quality));
+        };
+        img.onerror = reject;
+        img.src = e.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  },
+
   async handleStoryFileUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -540,25 +581,14 @@ const app = {
       return this.openAuthModal('login');
     }
 
-    const formData = new FormData();
-    formData.append('media', file);
-
     try {
-      this.toast('Uploading spot media...');
-      const data = await api('/posts/upload', {
-        method: 'POST',
-        body: formData
-      });
-
-      if (!data || !data.url) {
-        throw new Error(data && data.error ? data.error : 'Failed to obtain upload URL');
-      }
-
-      this.updateStoryMediaUrlPreview(data.url);
+      this.toast('Processing spot media...');
+      const dataUrl = await this.fileToDataUrl(file, 1080, 1920, 0.85);
+      this.updateStoryMediaUrlPreview(dataUrl);
       this.toast('Spot media ready! Click "Share to Spot" to publish 📸');
     } catch (err) {
       console.error('Spot upload error:', err);
-      this.toast(err.message || 'Failed to upload media', true);
+      this.toast(err.message || 'Failed to process media', true);
     }
   },
 
@@ -1175,21 +1205,15 @@ const app = {
       return this.openAuthModal('login');
     }
 
-    const formData = new FormData();
-    formData.append('media', file);
-
     try {
-      this.toast('Uploading media...');
-      const data = await api('/posts/upload', {
-        method: 'POST',
-        body: formData
-      });
-
-      state.selectedMediaUrl = data.url;
-      this.showMediaPreview(data.url);
+      this.toast('Attaching media...');
+      const dataUrl = await this.fileToDataUrl(file, 1280, 1280, 0.85);
+      state.selectedMediaUrl = dataUrl;
+      this.showMediaPreview(dataUrl);
       this.toast('Media attached! 📸');
     } catch (err) {
-      this.toast(err.message, true);
+      console.error('File attachment error:', err);
+      this.toast(err.message || 'Failed to attach media', true);
     }
   },
 
@@ -1652,21 +1676,15 @@ const app = {
     const file = e.target.files[0];
     if (!file) return;
 
-    const formData = new FormData();
-    formData.append('media', file);
-
     try {
-      this.toast('Uploading profile photo...');
-      const data = await api('/posts/upload', {
-        method: 'POST',
-        body: formData
-      });
-
-      document.getElementById('editAvatar').value = data.url;
-      document.getElementById('editAvatarPreview').src = data.url;
+      this.toast('Processing profile photo...');
+      const dataUrl = await this.fileToDataUrl(file, 400, 400, 0.85);
+      document.getElementById('editAvatar').value = dataUrl;
+      document.getElementById('editAvatarPreview').src = dataUrl;
       this.toast('Photo ready! Click Save Changes to apply 📸');
     } catch (err) {
-      this.toast(err.message, true);
+      console.error('Avatar error:', err);
+      this.toast(err.message || 'Failed to process photo', true);
     }
   },
 
