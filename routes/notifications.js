@@ -28,7 +28,7 @@ router.get('/', authenticateToken, async (req, res) => {
 
     res.json({
       notifications,
-      unread_count: unreadCount ? unreadCount.count : 0
+      unread_count: unreadCount ? Number(unreadCount.count || 0) : 0
     });
   } catch (error) {
     console.error('Fetch notifications error:', error);

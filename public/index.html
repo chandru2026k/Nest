@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Nest 🪺 - Real-Time Social & Spots</title>
-  <link rel="stylesheet" href="style.css?v=2026112907">
+  <link rel="stylesheet" href="style.css?v=2026120501">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -591,11 +591,11 @@
       </div>
 
       <div class="gif-category-tags">
-        <button class="gif-tag-btn active" onclick="app.filterGifs('trending')">🔥 Trending</button>
-        <button class="gif-tag-btn" onclick="app.filterGifs('reactions')">😂 Reactions</button>
-        <button class="gif-tag-btn" onclick="app.filterGifs('vibe')">✨ Vibe</button>
-        <button class="gif-tag-btn" onclick="app.filterGifs('nature')">🌿 Nature</button>
-        <button class="gif-tag-btn" onclick="app.filterGifs('love')">❤️ Love</button>
+        <button class="gif-tag-btn active" onclick="app.filterGifs('trending', this)">🔥 Trending</button>
+        <button class="gif-tag-btn" onclick="app.filterGifs('reactions', this)">😂 Reactions</button>
+        <button class="gif-tag-btn" onclick="app.filterGifs('vibe', this)">✨ Vibe</button>
+        <button class="gif-tag-btn" onclick="app.filterGifs('nature', this)">🌿 Nature</button>
+        <button class="gif-tag-btn" onclick="app.filterGifs('love', this)">❤️ Love</button>
       </div>
 
       <!-- GIFs Grid -->
@@ -610,10 +610,6 @@
     <button class="mobile-nav-btn active" id="mobMenuHome" onclick="app.showFeed('all')" title="Home">
       <i class="fa-solid fa-house"></i>
       <span>Home</span>
-    </button>
-    <button class="mobile-nav-btn" id="mobMenuConnect" onclick="app.showConnectHub()" title="Connect">
-      <i class="fa-solid fa-users-viewfinder"></i>
-      <span>Connect</span>
     </button>
     <button class="mobile-nav-btn" id="mobMenuExplore" onclick="app.showExplore()" title="Explore">
       <i class="fa-solid fa-compass"></i>
@@ -647,6 +643,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast"></div>
 
-  <script src="app.js?v=2026112908"></script>
+  <script src="app.js?v=2026120501"></script>
 </body>
 </html>

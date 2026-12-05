@@ -38,7 +38,12 @@ router.get('/conversations', authenticateToken, async (req, res) => {
       ORDER BY m.created_at DESC
     `, [currentUserId, currentUserId, currentUserId, currentUserId]);
 
-    res.json({ conversations });
+    res.json({
+      conversations: conversations.map(c => ({
+        ...c,
+        unread_count: Number(c.unread_count || 0)
+      }))
+    });
   } catch (error) {
     console.error('Fetch conversations error:', error);
     res.status(500).json({ error: 'Failed to fetch conversations.' });
@@ -53,7 +58,7 @@ router.get('/unread-count', authenticateToken, async (req, res) => {
       'SELECT COUNT(*) as count FROM messages WHERE recipient_id = ? AND is_read = 0',
       [currentUserId]
     );
-    res.json({ unread_count: result ? result.count : 0 });
+    res.json({ unread_count: result ? Number(result.count || 0) : 0 });
   } catch (error) {
     res.status(500).json({ error: 'Failed to count unread messages.' });
   }

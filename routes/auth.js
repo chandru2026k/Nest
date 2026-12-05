@@ -55,10 +55,15 @@ router.post('/google', async (req, res) => {
 
       const result = await run(
         'INSERT INTO users (username, email, password, name, bio, avatar_url, theme) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [uniqueUsername, cleanEmail, hashedPassword, name || uniqueUsername, 'Joined via Google', avatar, 'dark']
+        [uniqueUsername, cleanEmail, hashedPassword, name || uniqueUsername, '', avatar, 'dark']
       );
 
       user = await get('SELECT * FROM users WHERE id = ?', [result.id]);
+    }
+
+    if (user && user.bio === 'Joined via Google') {
+      await run('UPDATE users SET bio = ? WHERE id = ?', ['', user.id]);
+      user.bio = '';
     }
 
     const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '7d' });
@@ -183,6 +188,7 @@ router.post('/login', async (req, res) => {
     const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '7d' });
 
     delete user.password;
+    if (user.bio === 'Joined via Google') user.bio = '';
     res.json({
       message: 'Login successful',
       token,
@@ -198,7 +204,9 @@ router.post('/login', async (req, res) => {
 router.get('/me', authenticateToken, async (req, res) => {
   try {
     const user = await get(
-      `SELECT id, username, email, name, bio, avatar_url, theme, created_at,
+      `SELECT id, username, email, name, bio, avatar_url, theme,
+              is_private, allow_dms_from, show_online_status, allow_tagging, hide_from_search,
+              created_at,
         (SELECT COUNT(*) FROM posts WHERE user_id = users.id) AS post_count,
         (SELECT COUNT(*) FROM followers WHERE following_id = users.id) AS followers_count,
         (SELECT COUNT(*) FROM followers WHERE follower_id = users.id) AS following_count
@@ -209,6 +217,8 @@ router.get('/me', authenticateToken, async (req, res) => {
     if (!user) {
       return res.status(404).json({ error: 'User not found.' });
     }
+
+    if (user.bio === 'Joined via Google') user.bio = '';
 
     res.json({ user });
   } catch (error) {

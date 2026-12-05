@@ -59,6 +59,16 @@ async function api(endpoint, options = {}) {
 
 // App Logic
 const app = {
+  cleanBio(bio) {
+    if (!bio || bio.trim() === 'Joined via Google') return '';
+    return bio;
+  },
+
+  isVideoUrl(url) {
+    if (!url) return false;
+    return /^data:video\//i.test(url.trim()) || /\.(mp4|mov|webm)(\?.*)?$/i.test(url.trim());
+  },
+
   // Helper to render chat message content (supports inline images/GIFs, links, and text)
   renderMessageContent(content) {
     if (!content) return '';
@@ -155,23 +165,7 @@ const app = {
         });
 
         // Real-time personal notification received
-        if (state.currentUser && state.currentUser.id) {
-          state.socket.on(`notification_${state.currentUser.id}`, (data) => {
-            this.fetchUnreadNotificationsCount();
-            if (data.type === 'like') {
-              this.toast('Someone liked your spot! ❤️');
-            } else if (data.type === 'comment') {
-              this.toast('Someone replied to your spot! 💬');
-            } else if (data.type === 'repost') {
-              this.toast('Someone reposted your spot! 🔁');
-            } else if (data.type === 'follow') {
-              this.toast('You have a new follower! 👤');
-            } else if (data.type === 'message') {
-              this.fetchUnreadMessagesCount();
-              this.toast(`💬 New message from @${data.sender_username}: ${data.message.substring(0, 30)}...`);
-            }
-          });
-        }
+        this.bindUserSocketListeners();
 
         // Real-time direct message event
         state.socket.on('new_direct_message', (msg) => {
@@ -225,16 +219,25 @@ const app = {
         state.socket.on('call_ended', () => {
           this.cleanupCall('Call ended by the other person.');
         });
-        // Real-time comments sync
-        state.socket.on('update_comments', (data) => {
+        // Real-time comments sync (listen for 'new_comment' emitted by server)
+        state.socket.on('new_comment', (data) => {
           const commentsCountEl = document.getElementById(`comments-count-${data.postId}`);
           if (commentsCountEl) {
             commentsCountEl.innerText = data.comments_count;
           }
 
+          const cached = state.allPosts.find(p => p.id === data.postId);
+          if (cached) cached.comments_count = data.comments_count;
+
           // If comments section is open, append real-time comment
+          const sec = document.getElementById(`comments-${data.postId}`);
           const list = document.getElementById(`comments-list-${data.postId}`);
-          if (list && list.style.display !== 'none' && (!state.currentUser || state.currentUser.id !== data.comment.user_id)) {
+          if (sec && list && sec.style.display !== 'none' && data.comment && (!state.currentUser || state.currentUser.id !== data.comment.user_id)) {
+            if (document.getElementById(`comment-${data.comment.id}`)) return;
+            const emptyMsg = list.querySelector('div');
+            if (emptyMsg && emptyMsg.innerText && emptyMsg.innerText.includes('No replies yet')) {
+              list.innerHTML = '';
+            }
             const avatar = data.comment.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${data.comment.username}`;
             const commentHTML = `
               <div class="comment-item" id="comment-${data.comment.id}" style="animation: modalEnter 0.2s ease;">
@@ -254,6 +257,34 @@ const app = {
     } catch (e) {
       console.warn('Real-time connection unavailable:', e);
     }
+  },
+
+  bindUserSocketListeners() {
+    if (!state.socket || !state.currentUser || !state.currentUser.id) return;
+    if (state.boundSocketUserId === state.currentUser.id) return;
+
+    state.boundSocketUserId = state.currentUser.id;
+    state.socket.emit('join_user', state.currentUser.id);
+
+    state.socket.on(`notification_${state.currentUser.id}`, (data) => {
+      this.fetchUnreadNotificationsCount();
+      if (data.type === 'like') {
+        this.toast('Someone liked your spot! ❤️');
+      } else if (data.type === 'comment') {
+        this.toast('Someone replied to your spot! 💬');
+      } else if (data.type === 'repost') {
+        this.toast('Someone reposted your spot! 🔁');
+      } else if (data.type === 'follow') {
+        this.toast('You have a new follower! 👤');
+      } else if (data.type === 'follow_request') {
+        this.toast('New follow request received! 👤');
+      } else if (data.type === 'follow_accept') {
+        this.toast('Your follow request was accepted! 🎉');
+      } else if (data.type === 'message') {
+        this.fetchUnreadMessagesCount();
+        this.toast(`💬 New message from @${data.sender_username}: ${(data.message || '').substring(0, 30)}...`);
+      }
+    });
   },
 
   loadNewRealtimePosts() {
@@ -315,28 +346,34 @@ const app = {
         body: JSON.stringify({ credential: response.credential })
       });
 
-      state.token = data.token;
-      state.currentUser = data.user;
-      localStorage.setItem('zest_token', data.token);
-      localStorage.setItem('zest_user', JSON.stringify(data.user));
-
-      if (data.user.theme) {
-        this.applyTheme(data.user.theme);
-      }
-
-      if (state.socket) {
-        state.socket.emit('join_user', data.user.id);
-      }
-
-      this.closeAuthModal();
-      this.updateAuthUI();
-      this.renderStories();
-      this.toast(`Signed in as ${data.user.name}! 🍋`);
-      this.showFeed('all');
-      this.loadSuggestions();
+      this.onAuthSuccess(data, `Signed in as ${data.user.name}! 🍋`);
     } catch (err) {
       this.toast(err.message, true);
     }
+  },
+
+  onAuthSuccess(data, toastMsg) {
+    state.token = data.token;
+    state.currentUser = data.user;
+    if (state.currentUser) {
+      state.currentUser.bio = this.cleanBio(state.currentUser.bio);
+    }
+    localStorage.setItem('zest_token', data.token);
+    localStorage.setItem('zest_user', JSON.stringify(state.currentUser));
+
+    if (data.user && data.user.theme) {
+      this.applyTheme(data.user.theme);
+    }
+
+    this.bindUserSocketListeners();
+    this.closeAuthModal();
+    this.updateAuthUI();
+    this.renderStories();
+    this.fetchUnreadNotificationsCount();
+    this.fetchUnreadMessagesCount();
+    this.toast(toastMsg);
+    this.showFeed('all');
+    this.loadSuggestions();
   },
 
   // Theme Management
@@ -382,11 +419,13 @@ const app = {
     if (!state.token) return;
     try {
       const { user } = await api('/auth/me');
+      user.bio = this.cleanBio(user.bio);
       state.currentUser = user;
       localStorage.setItem('zest_user', JSON.stringify(user));
       if (user.theme && user.theme !== state.theme) {
         this.applyTheme(user.theme);
       }
+      this.bindUserSocketListeners();
       this.updateAuthUI();
     } catch (e) {
       this.logout();
@@ -397,10 +436,16 @@ const app = {
     const navActions = document.getElementById('navActions');
     const authOnlyElements = document.querySelectorAll('.auth-only');
     const feedTabs = document.getElementById('feedTabsContainer');
+    const createPostCard = document.getElementById('createPostCard');
 
     if (state.currentUser && state.token) {
       authOnlyElements.forEach(el => el.style.display = '');
-      if (feedTabs) feedTabs.style.display = 'flex';
+      if (state.currentView !== 'feed') {
+        if (feedTabs) feedTabs.style.display = 'none';
+        if (createPostCard) createPostCard.style.display = 'none';
+      } else {
+        if (feedTabs) feedTabs.style.display = 'flex';
+      }
 
       const avatar = state.currentUser.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${state.currentUser.username}`;
       const composerAvatar = document.getElementById('currentComposerAvatar');
@@ -789,6 +834,9 @@ const app = {
   toggleGifPicker(targetType = 'composer', targetRecipient = null) {
     state.gifPickerTarget = { type: targetType, recipient: targetRecipient };
     const modal = document.getElementById('gifPickerModal');
+    const searchInput = document.getElementById('gifSearchInput');
+    if (searchInput) searchInput.value = '';
+    document.querySelectorAll('.gif-tag-btn').forEach((btn, idx) => btn.classList.toggle('active', idx === 0));
     if (modal) {
       modal.style.display = 'flex';
       this.loadGifs('trending');
@@ -804,68 +852,82 @@ const app = {
     if (!query || !query.trim()) {
       return this.loadGifs('trending');
     }
-    this.loadGifs(query.trim());
+    this.loadGifs(query.trim().toLowerCase(), true);
   },
 
-  filterGifs(category) {
+  filterGifs(category, btnEl = null) {
     document.querySelectorAll('.gif-tag-btn').forEach(btn => btn.classList.remove('active'));
-    event.target.classList.add('active');
-    this.loadGifs(category);
+    if (btnEl) btnEl.classList.add('active');
+    const searchInput = document.getElementById('gifSearchInput');
+    if (searchInput) searchInput.value = '';
+    this.loadGifs(category, false);
   },
 
-  loadGifs(category = 'trending') {
+  loadGifs(categoryOrQuery = 'trending', isSearch = false) {
     const grid = document.getElementById('gifGridContainer');
     if (!grid) return;
 
-    // Curated high-performance animated GIF / Sticker library
+    // Curated high-performance animated GIF / Sticker library with searchable tags
     const gifLibrary = {
       trending: [
-        'https://media.giphy.com/media/ICOgUNjpvO0PC/giphy.gif', // Cat pop
-        'https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif', // Party
-        'https://media.giphy.com/media/26AHONQ79FdWZhAI0/giphy.gif', // Sparkle heart
-        'https://media.giphy.com/media/l0HlBO7eyXzSZkJri/giphy.gif', // Cheers
-        'https://media.giphy.com/media/artj92V8o75VPL7AeQ/giphy.gif', // Cute high five
-        'https://media.giphy.com/media/xT0xezQGU5xCDJuCPe/giphy.gif'  // Wow
+        { url: 'https://media.giphy.com/media/ICOgUNjpvO0PC/giphy.gif', tags: 'cat pop cute meme trending' },
+        { url: 'https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif', tags: 'party celebrate fun trending' },
+        { url: 'https://media.giphy.com/media/26AHONQ79FdWZhAI0/giphy.gif', tags: 'sparkle heart love cute trending' },
+        { url: 'https://media.giphy.com/media/l0HlBO7eyXzSZkJri/giphy.gif', tags: 'cheers toast drink party trending' },
+        { url: 'https://media.giphy.com/media/artj92V8o75VPL7AeQ/giphy.gif', tags: 'high five friends cute trending' },
+        { url: 'https://media.giphy.com/media/xT0xezQGU5xCDJuCPe/giphy.gif', tags: 'wow amazed reaction trending' }
       ],
       reactions: [
-        'https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif', // Mind blown
-        'https://media.giphy.com/media/l3q2K5jinAlChoCLS/giphy.gif', // Blink
-        'https://media.giphy.com/media/111ebonMs90YLu/giphy.gif', // Thumbs up
-        'https://media.giphy.com/media/d31w24psGYeekCZy/giphy.gif', // Applause
-        'https://media.giphy.com/media/5GoVLqeAOo6PK/giphy.gif', // Happy dance
-        'https://media.giphy.com/media/l41YkxvU8c7J7Bba0/giphy.gif' // Smile
+        { url: 'https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif', tags: 'mind blown shocked reaction' },
+        { url: 'https://media.giphy.com/media/l3q2K5jinAlChoCLS/giphy.gif', tags: 'blink surprised funny reaction' },
+        { url: 'https://media.giphy.com/media/111ebonMs90YLu/giphy.gif', tags: 'thumbs up yes approve good reaction' },
+        { url: 'https://media.giphy.com/media/d31w24psGYeekCZy/giphy.gif', tags: 'applause clap bravo congrats reaction' },
+        { url: 'https://media.giphy.com/media/5GoVLqeAOo6PK/giphy.gif', tags: 'happy dance excited joy reaction' },
+        { url: 'https://media.giphy.com/media/l41YkxvU8c7J7Bba0/giphy.gif', tags: 'smile cute happy reaction' }
       ],
       vibe: [
-        'https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif', // Neon aura
-        'https://media.giphy.com/media/xUPGcqeQjKzeWRxX8s/giphy.gif', // Chill lo-fi
-        'https://media.giphy.com/media/26BRv0ThflsHCqDrG/giphy.gif', // Sunset vibes
-        'https://media.giphy.com/media/3o7aD2saalBwwftBIY/giphy.gif', // Aesthetic glow
-        'https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif', // City rain
-        'https://media.giphy.com/media/3o6Zt6ML6Jkl5NZ44g/giphy.gif'  // Wave
+        { url: 'https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif', tags: 'neon aura glow aesthetic vibe' },
+        { url: 'https://media.giphy.com/media/xUPGcqeQjKzeWRxX8s/giphy.gif', tags: 'chill lofi music vibe' },
+        { url: 'https://media.giphy.com/media/26BRv0ThflsHCqDrG/giphy.gif', tags: 'sunset sky aesthetic vibe' },
+        { url: 'https://media.giphy.com/media/3o7aD2saalBwwftBIY/giphy.gif', tags: 'aesthetic glow night vibe' },
+        { url: 'https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif', tags: 'city rain night chill vibe' },
+        { url: 'https://media.giphy.com/media/3o6Zt6ML6Jkl5NZ44g/giphy.gif', tags: 'wave hello hi greet vibe' }
       ],
       nature: [
-        'https://media.giphy.com/media/26AHG5KGFxSkUWw1i/giphy.gif', // Nature leaves
-        'https://media.giphy.com/media/l0MYEqEzwMWFCg8rm/giphy.gif', // Green forest
-        'https://media.giphy.com/media/xT9IgzoKnwFNmISR8I/giphy.gif', // Sunbeam
-        'https://media.giphy.com/media/3o7TKtnuHOHHUjR38Y/giphy.gif', // Waterfall
-        'https://media.giphy.com/media/26BRrE4UM0PjNLdCA/giphy.gif', // Ocean waves
-        'https://media.giphy.com/media/3oEjI8vagntG7EDSp2/giphy.gif'  // Blossom
+        { url: 'https://media.giphy.com/media/26AHG5KGFxSkUWw1i/giphy.gif', tags: 'nature leaves green forest' },
+        { url: 'https://media.giphy.com/media/l0MYEqEzwMWFCg8rm/giphy.gif', tags: 'green forest trees nature' },
+        { url: 'https://media.giphy.com/media/xT9IgzoKnwFNmISR8I/giphy.gif', tags: 'sunbeam sunshine morning nature' },
+        { url: 'https://media.giphy.com/media/3o7TKtnuHOHHUjR38Y/giphy.gif', tags: 'waterfall water river nature' },
+        { url: 'https://media.giphy.com/media/26BRrE4UM0PjNLdCA/giphy.gif', tags: 'ocean waves sea beach nature' },
+        { url: 'https://media.giphy.com/media/3oEjI8vagntG7EDSp2/giphy.gif', tags: 'blossom flowers spring nature' }
       ],
       love: [
-        'https://media.giphy.com/media/26FLdmIp6wJr91JAI/giphy.gif', // Heart pulse
-        'https://media.giphy.com/media/l0K450c5gGphJ9mZG/giphy.gif', // Big hug
-        'https://media.giphy.com/media/3o7TKoWXm3okO1kgHC/giphy.gif', // Sending love
-        'https://media.giphy.com/media/l2JJDrBCgQ2P5YgVO/giphy.gif', // Cute bear
-        'https://media.giphy.com/media/xT0xeJpnrWC4XWblEk/giphy.gif', // Sweet kiss
-        'https://media.giphy.com/media/3o7bu3XilJ5BOiSGic/giphy.gif'  // Sparkling heart
+        { url: 'https://media.giphy.com/media/26FLdmIp6wJr91JAI/giphy.gif', tags: 'heart pulse love' },
+        { url: 'https://media.giphy.com/media/l0K450c5gGphJ9mZG/giphy.gif', tags: 'big hug cuddle love' },
+        { url: 'https://media.giphy.com/media/3o7TKoWXm3okO1kgHC/giphy.gif', tags: 'sending love heart' },
+        { url: 'https://media.giphy.com/media/l2JJDrBCgQ2P5YgVO/giphy.gif', tags: 'cute bear heart love' },
+        { url: 'https://media.giphy.com/media/xT0xeJpnrWC4XWblEk/giphy.gif', tags: 'sweet kiss cute love' },
+        { url: 'https://media.giphy.com/media/3o7bu3XilJ5BOiSGic/giphy.gif', tags: 'sparkling heart love' }
       ]
     };
 
-    const items = gifLibrary[category] || gifLibrary.trending;
+    let items = [];
+    if (isSearch) {
+      const q = categoryOrQuery.toLowerCase();
+      const allItems = Object.values(gifLibrary).flat();
+      items = allItems.filter(item => item.tags.includes(q));
+    } else {
+      items = gifLibrary[categoryOrQuery] || gifLibrary.trending;
+    }
 
-    grid.innerHTML = items.map(url => `
-      <div class="gif-grid-item" onclick="app.selectGif('${url}')">
-        <img src="${url}" loading="lazy" alt="GIF">
+    if (items.length === 0) {
+      grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 2rem; color: var(--text-muted); font-size: 0.88rem;">No GIFs matched "${this.escapeHTML(categoryOrQuery)}". Try "happy", "love", "vibe", or "nature".</div>`;
+      return;
+    }
+
+    grid.innerHTML = items.map(item => `
+      <div class="gif-grid-item" onclick="app.selectGif('${item.url}')">
+        <img src="${item.url}" loading="lazy" alt="GIF">
       </div>
     `).join('');
   },
@@ -923,24 +985,7 @@ const app = {
         body: JSON.stringify({ login, password })
       });
 
-      state.token = data.token;
-      state.currentUser = data.user;
-      localStorage.setItem('zest_token', data.token);
-      localStorage.setItem('zest_user', JSON.stringify(data.user));
-
-      if (data.user.theme) {
-        this.applyTheme(data.user.theme);
-      }
-
-      if (state.socket) {
-        state.socket.emit('join_user', data.user.id);
-      }
-
-      this.closeAuthModal();
-      this.updateAuthUI();
-      this.toast(`Welcome back, ${data.user.name}! 🍋`);
-      this.showFeed('all');
-      this.loadSuggestions();
+      this.onAuthSuccess(data, `Welcome back, ${data.user.name}! 🍋`);
     } catch (err) {
       this.toast(err.message, true);
     }
@@ -992,16 +1037,7 @@ const app = {
         body: JSON.stringify({ name, username, email, password, bio })
       });
 
-      state.token = data.token;
-      state.currentUser = data.user;
-      localStorage.setItem('zest_token', data.token);
-      localStorage.setItem('zest_user', JSON.stringify(data.user));
-
-      this.closeAuthModal();
-      this.updateAuthUI();
-      this.toast('Account created! Welcome to Nest 🪺');
-      this.showFeed('all');
-      this.loadSuggestions();
+      this.onAuthSuccess(data, 'Account created! Welcome to Nest 🪺');
     } catch (err) {
       this.toast(err.message, true);
     }
@@ -1010,9 +1046,15 @@ const app = {
   logout() {
     state.token = null;
     state.currentUser = null;
+    state.boundSocketUserId = null;
     localStorage.removeItem('zest_token');
     localStorage.removeItem('zest_user');
+    ['notifBadge', 'mobNotifBadge', 'messagesBadge', 'mobMessagesBadge'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
     this.updateAuthUI();
+    this.renderStories();
     this.toast('Logged out successfully');
     this.showFeed('all');
     this.loadSuggestions();
@@ -1147,11 +1189,15 @@ const app = {
 
         ${post.content ? `<div class="post-content">${this.escapeHTML(post.content)}</div>` : ''}
 
-        ${post.image_url ? `
+        ${post.image_url ? (this.isVideoUrl(post.image_url) ? `
+          <div class="post-image-container">
+            <video src="${this.escapeHTML(post.image_url)}" class="post-image" controls playsinline style="max-height:520px; width:100%; background:#000;"></video>
+          </div>
+        ` : `
           <div class="post-image-container" onclick="app.openImageFull('${this.escapeHTML(post.image_url)}')">
             <img src="${this.escapeHTML(post.image_url)}" class="post-image" alt="Post attachment" loading="lazy" onerror="this.parentElement.style.display='none'">
           </div>
-        ` : ''}
+        `) : ''}
 
         <div class="post-actions">
           <div class="action-btn-group">
@@ -1322,10 +1368,15 @@ const app = {
       const data = await api(`/posts/${postId}/repost`, { method: 'POST' });
       const postCard = document.getElementById(`post-${postId}`);
       if (postCard) {
-        const repostBtn = postCard.querySelectorAll('.action-btn')[1];
+        const repostBtn = postCard.querySelector('.action-btn[title="Repost"]');
         const countEl = document.getElementById(`reposts-count-${postId}`);
         if (countEl) countEl.innerText = data.reposts_count;
         if (repostBtn) repostBtn.classList.toggle('reposted', data.reposted);
+      }
+      const cached = state.allPosts.find(p => p.id === postId);
+      if (cached) {
+        cached.user_reposted = data.reposted;
+        cached.reposts_count = data.reposts_count;
       }
       this.toast(data.message);
     } catch (err) {
@@ -1349,6 +1400,7 @@ const app = {
     if (!confirm('Are you sure you want to delete this spot?')) return;
     try {
       await api(`/posts/${postId}`, { method: 'DELETE' });
+      state.allPosts = state.allPosts.filter(p => p.id !== postId);
       const postCard = document.getElementById(`post-${postId}`);
       if (postCard) postCard.remove();
       this.toast('Spot deleted');
@@ -1370,16 +1422,21 @@ const app = {
     try {
       const data = await api(`/posts/${postId}/like`, { method: 'POST' });
       const postCard = document.getElementById(`post-${postId}`);
-      const likeBtn = postCard.querySelector('.action-btn');
-      const countEl = document.getElementById(`likes-count-${postId}`);
+      if (postCard) {
+        const likeBtn = postCard.querySelector('.action-btn[title="Like"]');
+        const countEl = document.getElementById(`likes-count-${postId}`);
 
-      countEl.innerText = data.likes_count;
-      likeBtn.classList.toggle('liked', data.liked);
-      const icon = likeBtn.querySelector('i');
-      if (data.liked) {
-        icon.className = 'fa-solid fa-heart';
-      } else {
-        icon.className = 'fa-regular fa-heart';
+        if (countEl) countEl.innerText = data.likes_count;
+        if (likeBtn) {
+          likeBtn.classList.toggle('liked', data.liked);
+          const icon = likeBtn.querySelector('i');
+          if (icon) icon.className = data.liked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
+        }
+      }
+      const cached = state.allPosts.find(p => p.id === postId);
+      if (cached) {
+        cached.user_liked = data.liked;
+        cached.likes_count = data.likes_count;
       }
     } catch (err) {
       this.toast(err.message, true);
@@ -1394,15 +1451,16 @@ const app = {
     try {
       const data = await api(`/posts/${postId}/bookmark`, { method: 'POST' });
       const postCard = document.getElementById(`post-${postId}`);
-      const bookmarkBtn = postCard.querySelectorAll('.action-btn')[2];
-
-      bookmarkBtn.classList.toggle('bookmarked', data.bookmarked);
-      const icon = bookmarkBtn.querySelector('i');
-      if (data.bookmarked) {
-        icon.className = 'fa-solid fa-bookmark';
-      } else {
-        icon.className = 'fa-regular fa-bookmark';
+      if (postCard) {
+        const bookmarkBtn = postCard.querySelector('.action-btn[title="Bookmark"]');
+        if (bookmarkBtn) {
+          bookmarkBtn.classList.toggle('bookmarked', data.bookmarked);
+          const icon = bookmarkBtn.querySelector('i');
+          if (icon) icon.className = data.bookmarked ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark';
+        }
       }
+      const cached = state.allPosts.find(p => p.id === postId);
+      if (cached) cached.user_bookmarked = data.bookmarked;
 
       this.toast(data.message);
     } catch (err) {
@@ -1583,7 +1641,7 @@ const app = {
             </div>
             <h2 class="profile-name">${this.escapeHTML(p.name)} ${privacyBadge}</h2>
             <div class="profile-username">@${this.escapeHTML(p.username)}</div>
-            <p class="profile-bio">${this.escapeHTML(p.bio || 'Welcome to my corner of Nest 🪺!')}</p>
+            <p class="profile-bio">${this.escapeHTML(this.cleanBio(p.bio) || 'Welcome to my corner of Nest 🪺!')}</p>
             <div class="profile-stats">
               <div class="stat-item"><span class="stat-val" id="profilePostsCount">${p.post_count}</span> <span class="stat-lbl">Posts</span></div>
               <div class="stat-item"><span class="stat-val" id="profileFollowersCount">${p.followers_count}</span> <span class="stat-lbl">Followers</span></div>
@@ -1663,7 +1721,7 @@ const app = {
     if (!state.currentUser) return;
     document.getElementById('editUsername').value = state.currentUser.username || '';
     document.getElementById('editName').value = state.currentUser.name || '';
-    document.getElementById('editBio').value = state.currentUser.bio || '';
+    document.getElementById('editBio').value = this.cleanBio(state.currentUser.bio);
     const currentAvatar = state.currentUser.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${state.currentUser.username}`;
     document.getElementById('editAvatar').value = state.currentUser.avatar_url || '';
     document.getElementById('editAvatarPreview').src = currentAvatar;
@@ -1807,14 +1865,16 @@ const app = {
     try {
       const data = await api('/notifications');
       const badge = document.getElementById('notifBadge');
-      if (badge) {
+      const mobBadge = document.getElementById('mobNotifBadge');
+      [badge, mobBadge].forEach(el => {
+        if (!el) return;
         if (data.unread_count > 0) {
-          badge.innerText = data.unread_count > 99 ? '99+' : data.unread_count;
-          badge.style.display = 'inline-block';
+          el.innerText = data.unread_count > 99 ? '99+' : data.unread_count;
+          el.style.display = 'inline-block';
         } else {
-          badge.style.display = 'none';
+          el.style.display = 'none';
         }
-      }
+      });
     } catch (e) {}
   },
 
@@ -2355,7 +2415,9 @@ const app = {
   async showExplore() {
     state.currentView = 'explore';
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.mobile-nav-btn').forEach(el => el.classList.remove('active'));
     document.getElementById('menuExplore')?.classList.add('active');
+    document.getElementById('mobMenuExplore')?.classList.add('active');
 
     // Hide feed components
     const storiesContainer = document.getElementById('storiesContainer');
@@ -2399,7 +2461,7 @@ const app = {
                 <img src="${avatar}" class="avatar" style="width:68px; height:68px; margin-bottom:0.85rem; cursor:pointer;" onclick="app.showProfile('${u.username}')" onerror="this.onerror=null; this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${u.username}';">
                 <h3 style="font-size:1.1rem; cursor:pointer;" onclick="app.showProfile('${u.username}')">${this.escapeHTML(u.name)}</h3>
                 <span style="color:var(--text-muted); font-size:0.85rem; margin-bottom:0.6rem;">@${this.escapeHTML(u.username)}</span>
-                <p style="font-size:0.88rem; color:var(--text-main); margin-bottom:1.1rem; flex:1;">${this.escapeHTML(u.bio || 'Nest explorer 🌿')}</p>
+                <p style="font-size:0.88rem; color:var(--text-main); margin-bottom:1.1rem; flex:1;">${this.escapeHTML(this.cleanBio(u.bio) || 'Nest explorer 🌿')}</p>
                 <button class="btn ${u.is_following ? 'btn-secondary' : 'btn-primary'} btn-block" onclick="app.quickToggleFollow('${u.username}', this)">
                   ${u.is_following ? 'Following' : 'Follow'}
                 </button>
@@ -2497,11 +2559,23 @@ const app = {
     this.showProfile(username);
   },
 
-  filterByTopic(topic) {
+  async filterByTopic(topic) {
+    if (state.currentView !== 'feed') {
+      await this.showFeed('all');
+    }
     const input = document.getElementById('searchInput');
+    const dropdown = document.getElementById('searchDropdown');
+    if (dropdown) dropdown.style.display = 'none';
     if (input) {
       input.value = topic;
-      this.handleSearch(topic);
+      const lowerQ = topic.toLowerCase();
+      const filtered = state.allPosts.filter(p =>
+        (p.content && p.content.toLowerCase().includes(lowerQ)) ||
+        (p.name && p.name.toLowerCase().includes(lowerQ)) ||
+        (p.username && p.username.toLowerCase().includes(lowerQ))
+      );
+      this.renderPosts(filtered, document.getElementById('postsStream'), state.activeFilter);
+      this.toast(`Filtering feed by #${topic}`);
     }
   },
 

@@ -31,7 +31,12 @@ router.get('/search', optionalToken, async (req, res) => {
     );
 
     res.json({
-      users: users.map(u => ({ ...u, is_following: Boolean(u.is_following) }))
+      users: users.map(u => ({
+        ...u,
+        bio: u.bio === 'Joined via Google' ? '' : u.bio,
+        followers_count: Number(u.followers_count || 0),
+        is_following: Boolean(u.is_following)
+      }))
     });
   } catch (error) {
     console.error('Search users error:', error);
@@ -69,7 +74,7 @@ router.get('/:username', optionalToken, async (req, res) => {
 
       if (!isFollowing && user.is_private) {
         const reqCheck = await get(
-          'SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ? AND status = "pending"',
+          "SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ? AND status = 'pending'",
           [currentUserId, user.id]
         );
         followRequestPending = !!reqCheck;
@@ -78,6 +83,7 @@ router.get('/:username', optionalToken, async (req, res) => {
 
     const isSelf = currentUserId === user.id;
     const canViewContent = !user.is_private || isSelf || isFollowing;
+    if (user.bio === 'Joined via Google') user.bio = '';
 
     let posts = [];
     if (canViewContent) {
@@ -86,12 +92,16 @@ router.get('/:username', optionalToken, async (req, res) => {
         `SELECT p.*, u.username, u.name, u.avatar_url,
           (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS likes_count,
           (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS comments_count,
-          EXISTS(SELECT 1 FROM likes WHERE post_id = p.id AND user_id = ?) AS user_liked
+          (SELECT COUNT(*) FROM reposts WHERE post_id = p.id) AS reposts_count,
+          EXISTS(SELECT 1 FROM likes WHERE post_id = p.id AND user_id = ?) AS user_liked,
+          EXISTS(SELECT 1 FROM reposts WHERE post_id = p.id AND user_id = ?) AS user_reposted,
+          EXISTS(SELECT 1 FROM bookmarks WHERE post_id = p.id AND user_id = ?) AS user_bookmarked,
+          EXISTS(SELECT 1 FROM followers WHERE follower_id = ? AND following_id = p.user_id) AS is_following
          FROM posts p
          JOIN users u ON p.user_id = u.id
          WHERE p.user_id = ?
          ORDER BY p.created_at DESC`,
-        [currentUserId || 0, user.id]
+        [currentUserId || 0, currentUserId || 0, currentUserId || 0, currentUserId || 0, user.id]
       );
     }
 
@@ -103,7 +113,17 @@ router.get('/:username', optionalToken, async (req, res) => {
         follow_request_pending: followRequestPending,
         can_view_content: canViewContent
       },
-      posts: posts.map(p => ({ ...p, user_liked: Boolean(p.user_liked) }))
+      posts: posts.map(p => ({
+        ...p,
+        likes_count: Number(p.likes_count || 0),
+        comments_count: Number(p.comments_count || 0),
+        reposts_count: Number(p.reposts_count || 0),
+        user_liked: Boolean(p.user_liked),
+        user_reposted: Boolean(p.user_reposted),
+        user_bookmarked: Boolean(p.user_bookmarked),
+        is_following: Boolean(p.is_following),
+        is_owner: currentUserId === p.user_id
+      }))
     });
   } catch (error) {
     console.error('Fetch profile error:', error);
@@ -174,7 +194,7 @@ router.put('/me', authenticateToken, async (req, res) => {
     res.json({ message: 'Profile & Privacy settings updated successfully', user: updatedUser });
   } catch (error) {
     console.error('Update profile error:', error);
-    if (error.message && error.message.includes('UNIQUE constraint failed: users.username')) {
+    if ((error.message && error.message.includes('UNIQUE constraint failed: users.username')) || error.code === '23505') {
       return res.status(409).json({ error: 'This username is already taken.' });
     }
     res.status(500).json({ error: 'Failed to update profile.' });
@@ -236,14 +256,18 @@ router.post('/:username/follow', authenticateToken, async (req, res) => {
         });
       }
 
-      await run(
-        'INSERT OR REPLACE INTO follow_requests (requester_id, target_id, status) VALUES (?, ?, "pending")',
-        [currentUserId, targetUser.id]
-      );
+      if (existingReq) {
+        await run("UPDATE follow_requests SET status = 'pending' WHERE id = ?", [existingReq.id]);
+      } else {
+        await run(
+          "INSERT INTO follow_requests (requester_id, target_id, status) VALUES (?, ?, 'pending')",
+          [currentUserId, targetUser.id]
+        );
+      }
 
       // Create notification
       await run(
-        'INSERT INTO notifications (recipient_id, sender_id, type) VALUES (?, ?, "follow_request")',
+        "INSERT INTO notifications (recipient_id, sender_id, type) VALUES (?, ?, 'follow_request')",
         [targetUser.id, currentUserId]
       );
 
@@ -318,7 +342,7 @@ router.post('/requests/:requestId/accept', authenticateToken, async (req, res) =
     const requestId = req.params.requestId;
 
     const request = await get(
-      'SELECT id, requester_id, target_id FROM follow_requests WHERE id = ? AND target_id = ? AND status = "pending"',
+      "SELECT id, requester_id, target_id FROM follow_requests WHERE id = ? AND target_id = ? AND status = 'pending'",
       [requestId, userId]
     );
 
@@ -326,13 +350,19 @@ router.post('/requests/:requestId/accept', authenticateToken, async (req, res) =
       return res.status(404).json({ error: 'Follow request not found.' });
     }
 
-    // Add to followers
-    await run('INSERT OR IGNORE INTO followers (follower_id, following_id) VALUES (?, ?)', [request.requester_id, userId]);
+    // Add to followers safely across SQLite & PostgreSQL
+    const alreadyFollowing = await get(
+      'SELECT 1 FROM followers WHERE follower_id = ? AND following_id = ?',
+      [request.requester_id, userId]
+    );
+    if (!alreadyFollowing) {
+      await run('INSERT INTO followers (follower_id, following_id) VALUES (?, ?)', [request.requester_id, userId]);
+    }
     // Delete or update request
     await run('DELETE FROM follow_requests WHERE id = ?', [requestId]);
 
     // Notify requester
-    await run('INSERT INTO notifications (recipient_id, sender_id, type) VALUES (?, ?, "follow_accept")', [request.requester_id, userId]);
+    await run("INSERT INTO notifications (recipient_id, sender_id, type) VALUES (?, ?, 'follow_accept')", [request.requester_id, userId]);
     if (req.io) {
       req.io.emit(`notification_${request.requester_id}`, { type: 'follow_accept' });
     }
@@ -398,7 +428,12 @@ router.get('/explore/suggestions', optionalToken, async (req, res) => {
     );
 
     res.json({
-      users: users.map(u => ({ ...u, is_following: Boolean(u.is_following) }))
+      users: users.map(u => ({
+        ...u,
+        bio: u.bio === 'Joined via Google' ? '' : u.bio,
+        followers_count: Number(u.followers_count || 0),
+        is_following: Boolean(u.is_following)
+      }))
     });
   } catch (error) {
     console.error('Explore users error:', error);

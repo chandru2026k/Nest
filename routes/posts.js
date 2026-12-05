@@ -95,6 +95,9 @@ router.get('/', optionalToken, async (req, res) => {
     res.json({
       posts: posts.map(p => ({
         ...p,
+        likes_count: Number(p.likes_count || 0),
+        comments_count: Number(p.comments_count || 0),
+        reposts_count: Number(p.reposts_count || 0),
         user_liked: Boolean(p.user_liked),
         user_reposted: Boolean(p.user_reposted),
         user_bookmarked: Boolean(p.user_bookmarked),
@@ -128,24 +131,38 @@ router.post('/', authenticateToken, async (req, res) => {
               u.username, u.name, u.avatar_url,
               0 AS likes_count,
               0 AS comments_count,
+              0 AS reposts_count,
               0 AS user_liked,
-              0 AS user_bookmarked
+              0 AS user_reposted,
+              0 AS user_bookmarked,
+              0 AS is_following
        FROM posts p
        JOIN users u ON p.user_id = u.id
        WHERE p.id = ?`,
       [result.id]
     );
 
+    const formattedPost = {
+      ...createdPost,
+      likes_count: 0,
+      comments_count: 0,
+      reposts_count: 0,
+      user_liked: false,
+      user_reposted: false,
+      user_bookmarked: false,
+      is_following: false
+    };
+
     // Broadcast new post in real-time
     if (req.io) {
       req.io.emit('new_post', {
-        post: { ...createdPost, user_liked: false, user_bookmarked: false, is_owner: false }
+        post: { ...formattedPost, is_owner: false }
       });
     }
 
     res.status(201).json({
       message: 'Post created successfully',
-      post: { ...createdPost, user_liked: false, user_bookmarked: false, is_owner: true }
+      post: { ...formattedPost, is_owner: true }
     });
   } catch (error) {
     console.error('Create post error:', error);
@@ -280,11 +297,12 @@ router.post('/:id/repost', authenticateToken, async (req, res) => {
     }
 
     const repostCountRes = await get('SELECT COUNT(*) AS count FROM reposts WHERE post_id = ?', [postId]);
+    const repostsCount = repostCountRes && repostCountRes.count ? Number(repostCountRes.count) : 0;
 
     if (req.io) {
       req.io.emit('update_reposts', {
         postId: Number(postId),
-        reposts_count: repostCountRes.count,
+        reposts_count: repostsCount,
         userId: userId,
         reposted: reposted
       });
@@ -292,7 +310,7 @@ router.post('/:id/repost', authenticateToken, async (req, res) => {
 
     res.json({
       reposted,
-      reposts_count: repostCountRes.count,
+      reposts_count: repostsCount,
       message: reposted ? 'Reposted to your profile!' : 'Removed repost'
     });
   } catch (error) {
@@ -365,7 +383,7 @@ router.post('/:id/comments', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Comment content cannot be empty.' });
     }
 
-    const post = await get('SELECT id FROM posts WHERE id = ?', [postId]);
+    const post = await get('SELECT id, user_id FROM posts WHERE id = ?', [postId]);
     if (!post) {
       return res.status(404).json({ error: 'Post not found.' });
     }
@@ -385,18 +403,23 @@ router.post('/:id/comments', authenticateToken, async (req, res) => {
     );
 
     const commentCountRes = await get('SELECT COUNT(*) AS count FROM comments WHERE post_id = ?', [postId]);
+    const commentsCount = commentCountRes && commentCountRes.count ? Number(commentCountRes.count) : 0;
 
     // Send real-time notification to post author if commented by someone else
     if (post.user_id !== userId) {
-      await run(
-        'INSERT INTO notifications (recipient_id, sender_id, type, post_id) VALUES (?, ?, ?, ?)',
-        [post.user_id, userId, 'comment', postId]
-      );
-      if (req.io) {
-        req.io.emit(`notification_${post.user_id}`, {
-          type: 'comment',
-          postId: Number(postId)
-        });
+      try {
+        await run(
+          'INSERT INTO notifications (recipient_id, sender_id, type, post_id) VALUES (?, ?, ?, ?)',
+          [post.user_id, userId, 'comment', postId]
+        );
+        if (req.io) {
+          req.io.emit(`notification_${post.user_id}`, {
+            type: 'comment',
+            postId: Number(postId)
+          });
+        }
+      } catch (notifErr) {
+        console.warn('Comment notification non-fatal error:', notifErr.message);
       }
     }
 
@@ -405,14 +428,14 @@ router.post('/:id/comments', authenticateToken, async (req, res) => {
       req.io.emit('new_comment', {
         postId: Number(postId),
         comment,
-        comments_count: commentCountRes.count
+        comments_count: commentsCount
       });
     }
 
     res.status(201).json({
       message: 'Comment added',
       comment,
-      comments_count: commentCountRes.count
+      comments_count: commentsCount
     });
   } catch (error) {
     console.error('Add comment error:', error);
@@ -436,8 +459,9 @@ router.delete('/:id/comments/:commentId', authenticateToken, async (req, res) =>
 
     await run('DELETE FROM comments WHERE id = ?', [commentId]);
     const commentCountRes = await get('SELECT COUNT(*) AS count FROM comments WHERE post_id = ?', [postId]);
+    const commentsCount = commentCountRes && commentCountRes.count ? Number(commentCountRes.count) : 0;
 
-    res.json({ message: 'Comment deleted.', comments_count: commentCountRes.count });
+    res.json({ message: 'Comment deleted.', comments_count: commentsCount });
   } catch (error) {
     console.error('Delete comment error:', error);
     res.status(500).json({ error: 'Failed to delete comment.' });
